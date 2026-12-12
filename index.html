@@ -2,93 +2,111 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>IP Network Lab</title>
-<meta name="claude:search" content="A browser-based IP network simulator in the spirit of Packet Tracer. Drag routers, switches, PCs and servers onto a canvas, cable chosen 100M, 1GE or 10GE ports, then configure them through a Cisco or Huawei style CLI with real command modes, static routes and OSPF. Ping and traceroute animate packets; commissioning and troubleshooting tasks check your work. Topologies download and upload as JSON.">
+<meta name="claude:search" content="A calm, light-themed browser IP network simulator in the spirit of Packet Tracer. Drag routers, switches, PCs and servers onto a canvas, cable chosen 100M, 1GE or 10GE ports, then configure them through a Cisco or Huawei style CLI with real command modes, static routes and OSPF. Ping and traceroute animate packets; commissioning and troubleshooting tasks check your work. Topologies download and upload as JSON.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#0a2540;--pan:#0d2d4d;--ln:#1e4a75;--ink:#fff;--mut:#a7c2dc;--sky:#8fd3ff;--pink:#ff5c8a;--amb:#ffd27a}
+:root{color-scheme:light;--bg:#f4f6f8;--pan:#fff;--cv:#eef2f5;--ln:#d9e1e8;--ink:#2b3a47;--mut:#5f7181;--acc:#3f7f8c;--acs:#e3eff1;--ok:#4f8a5e;--bad:#b9534c;--amb:#9a6b14}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Hanken Grotesk',system-ui,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
-button{background:var(--pan);border:1px solid var(--ln);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
-button.on,button.pri{background:var(--sky);color:var(--bg);border-color:var(--sky);font-weight:600}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
-input,select,textarea{background:#081f37;border:1px solid var(--ln);border-radius:8px;padding:7px 9px;font-size:16px;min-height:40px;width:100%}
-pre,.scroll{overflow-x:auto}[hidden]{display:none!important}code{overflow-wrap:anywhere;color:var(--sky)}
+button{background:var(--pan);border:1px solid var(--ln);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer;color:var(--ink)}
+button:hover{border-color:#b9c6d1}button.on,button.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select,textarea{background:#fff;border:1px solid var(--ln);border-radius:8px;padding:7px 9px;font-size:16px;min-height:40px;width:100%}
+pre,.scroll{overflow-x:auto}[hidden]{display:none!important}code{overflow-wrap:anywhere;color:var(--acc);font-size:.92em}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 
 <style>
-header{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 18px;padding:14px 16px 4px;max-width:1600px;margin:auto}
-h1{font-weight:300;font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0;letter-spacing:-.01em}
-header p{margin:0;color:var(--mut);font-size:15px}
-#tools{display:flex;gap:8px;padding:10px 16px;max-width:1600px;margin:auto;align-items:center}
-#tools>*{flex:none}#tools .sep{width:1px;height:28px;background:var(--ln)}#tools select{width:auto;min-height:44px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;padding:14px 16px 10px;max-width:1600px;margin:auto}
+.ttl{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 16px}
+h1{font-weight:300;font-size:clamp(32px,5vw,46px);line-height:1.05;margin:0;letter-spacing:-.01em}
+.ttl p{margin:0;color:var(--mut);font-size:15px}
+.file{display:flex;gap:6px;flex-wrap:wrap}.file button{padding:0 12px}
 </style>
-<header><h1>IP Network Lab</h1><p>Cable it, configure it from the CLI, then watch the packets travel.</p></header>
-<nav id="tools" class="scroll" aria-label="Tools">
- <button data-m="move" class="on">Select</button>
- <button data-m="router">+ Router</button><button data-m="switch">+ Switch</button><button data-m="pc">+ PC</button><button data-m="server">+ Server</button>
- <button data-m="link">Link</button><button data-m="delete">Delete</button>
- <span class="sep"></span>
- <button data-m="ping">Ping</button><button data-m="trace">Trace</button>
- <select id="speed" aria-label="Animation speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
- <span class="sep"></span>
- <button id="undo">Undo</button><button id="dl">Download</button><button id="ul">Upload</button>
- <input type="file" id="file" accept=".json,application/json" hidden>
-</nav>
+<header><div class="ttl"><h1>IP Network Lab</h1><p>Cable it, configure it from the CLI, then watch the packets travel.</p></div>
+ <div class="file" role="group" aria-label="File"><button id="undo">Undo</button><button id="dl">Download</button><button id="ul">Upload</button><button id="clear">Clear</button>
+ <input type="file" id="file" accept=".json,application/json" hidden></div>
+</header>
 
 <style>
 main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0 16px 16px;max-width:1600px;margin:auto}
-#stage{position:relative;height:58vh;min-height:340px;border:1px solid var(--ln);border-radius:14px;background:#0b2a49 radial-gradient(#1d4a75 1.2px,transparent 1.6px) 0 0/24px 24px;overflow:hidden}
-#hint{position:absolute;left:12px;top:10px;right:12px;color:var(--mut);font-size:14px;pointer-events:none}
-#hint.note{color:var(--amb)}
+#stage{position:relative;height:62vh;min-height:380px;border:1px solid var(--ln);border-radius:14px;background:var(--cv) radial-gradient(#cfd9e2 1.2px,transparent 1.6px) 0 0/24px 24px;overflow:hidden}
+#dock{position:absolute;left:8px;top:8px;bottom:8px;width:64px;display:flex;flex-direction:column;gap:4px;padding:4px;background:#ffffffe8;border:1px solid var(--ln);border-radius:12px;overflow-y:auto;z-index:1}
+#dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px 0;min-height:52px;font-size:13px;line-height:1.1;border:0;background:transparent;flex:none}
+#dock button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#dock button.on{background:var(--acc);color:#fff}#dock hr{border:0;border-top:1px solid var(--ln);margin:2px 6px;flex:none}
+#hint{position:absolute;left:84px;top:10px;right:64px;color:var(--mut);font-size:14px;pointer-events:none}
+#hint.note{color:var(--amb);font-weight:600}
 #cv{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
-#zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}#zoom button{min-width:44px;padding:0 10px;background:#0d2d4dee}
-.body{fill:#0e3a63;stroke:var(--sky);stroke-width:2.5}.gl{stroke:var(--sky);stroke-width:2.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.sel .body{fill:var(--sky)}.sel .gl{stroke:var(--bg)}.pend .body{stroke:var(--pink);stroke-width:4}
-.nm{fill:#fff;font-weight:600;font-size:15px;text-anchor:middle}.ipl{fill:var(--mut);font-size:12px;text-anchor:middle}
-.ifl,.cost{font-size:12px;text-anchor:middle;paint-order:stroke;stroke:#0b2a49;stroke-width:4}.ifl{fill:var(--mut)}.cost{fill:var(--sky)}.down{fill:var(--pink)}
+#test{position:absolute;left:84px;bottom:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#test button,#test select{background:#ffffffe8;width:auto;min-height:44px}#test button.on{background:var(--acc);color:#fff}
+#zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:4px}#zoom button{width:44px;padding:0;background:#ffffffe8}
+@media(max-width:700px){#stage{height:68vh}#dock{left:8px;right:8px;bottom:auto;width:auto;height:64px;flex-direction:row;overflow-x:auto;overflow-y:hidden}#dock button{min-width:58px;min-height:0}#dock hr{border-top:0;border-left:1px solid var(--ln);margin:6px 2px}#hint{left:12px;top:80px;right:60px}#zoom{top:80px}#test{left:8px}}
+.body{stroke-width:2.2}.gl{fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.t-router .body{fill:#dcebf7;stroke:#4a7fa8}.t-router .gl{stroke:#4a7fa8}
+.t-switch .body{fill:#e7e2f3;stroke:#7a6aa8}.t-switch .gl{stroke:#7a6aa8}
+.t-pc .body{fill:#eceff2;stroke:#6f7f8b}.t-pc .gl{stroke:#6f7f8b}
+.t-server .body{fill:#f3ead8;stroke:#a0803d}.t-server .gl{stroke:#a0803d}
+.sel .body{stroke:var(--acc);stroke-width:4}.pend .body{stroke:#e8935a;stroke-width:4;stroke-dasharray:5 3}
+.nm{fill:var(--ink);font-weight:600;font-size:15px;text-anchor:middle}.ipl{fill:var(--mut);font-size:12px;text-anchor:middle}
+.ifl,.cost{font-size:12px;text-anchor:middle;paint-order:stroke;stroke:var(--cv);stroke-width:4}.ifl{fill:var(--mut)}.cost{fill:var(--acc)}.down{fill:var(--bad)}.lossy{fill:var(--amb)}
 @media(max-width:700px){.nm{font-size:22px}.ipl,.ifl,.cost{font-size:17px}}
 .hit{stroke:transparent;stroke-width:20}g[data-n]{cursor:grab}g[data-l]{cursor:pointer}
 #side{background:var(--pan);border:1px solid var(--ln);border-radius:14px;display:flex;flex-direction:column}
-.tabs{display:flex;gap:6px;padding:8px;border-bottom:1px solid var(--ln);overflow-x:auto}.tabs button{flex:1 0 auto;padding:0 10px}
+.tabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--ln);overflow-x:auto;position:sticky;top:0;background:var(--pan);z-index:2;border-radius:14px 14px 0 0}
+.tabs button{flex:1 0 auto;padding:0 10px;border-color:transparent}.tabs button.on{background:var(--acs);color:var(--acc);border-color:var(--acs)}
 .pane{padding:14px;display:flex;flex-direction:column;gap:12px}
-@media(min-width:960px){main{grid-template-columns:minmax(0,1fr) 420px;height:calc(100dvh - 150px);min-height:540px}#stage{height:100%}#side{overflow:hidden}.pane{overflow:auto;flex:1}}
+@media(min-width:960px){main{grid-template-columns:minmax(0,1fr) 420px;height:calc(100dvh - 96px);min-height:560px}#stage{height:100%}#side{overflow:hidden}.pane{overflow:auto;flex:1}}
 h2{font-size:22px;font-weight:600;margin:0;line-height:1.2}h3{font-size:16px;margin:4px 0 0;font-weight:600}
 .mut{color:var(--mut);font-size:14px;margin:0}
 label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)}
-label.chk{flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:16px}label.chk input{width:22px;height:22px;min-height:0}
+label.chk{flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:16px}label.chk input{width:22px;height:22px;min-height:0;accent-color:var(--acc)}
 .ifr{display:grid;grid-template-columns:52px minmax(0,1fr) 52px 62px;gap:6px;align-items:center;font-size:14px}.ifr.hd{color:var(--mut);font-size:13px}
-.bad{color:var(--pink)}.ok{color:var(--sky)}.warn{color:var(--amb)}
+.bad{color:var(--bad)}.ok{color:var(--ok)}.warn{color:var(--amb)}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 0}
 .rt{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px;align-items:center;font-size:14px}.rt button{min-height:36px;padding:0}
-pre.box{background:#081f37;border:1px solid var(--ln);border-radius:10px;padding:10px;margin:0;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}
-#cout{height:46vh;min-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+pre.box{background:#f6f8fa;border:1px solid var(--ln);border-radius:10px;padding:10px;margin:0;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;color:var(--ink)}
+#cout{height:46vh;min-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-word;background:#1f2a33;border-color:#1f2a33;color:#dbe5ea}
+#cout .cmd{color:#8fd3e0}#cout .bad{color:#f39a90}#cout .ok{color:#9fd3a8}#cout .warn{color:#f0c674}#cout .mut{color:#8fa1ae;font-size:13px}
 @media(min-width:960px){#cout{height:auto;flex:1}}
-.cmd{color:var(--sky)}
 #cform{display:flex;gap:6px;align-items:center}#cform button{flex:none;padding:0 12px}
-#cpr{font:14px ui-monospace,Menlo,monospace;color:var(--sky);flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cpr{font:14px ui-monospace,Menlo,monospace;color:var(--acc);flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #cin{font-family:ui-monospace,Menlo,Consolas,monospace}
 .ev{border-bottom:1px solid var(--ln);padding:6px 0;font-size:14px}.ev b{font-weight:600}.ev small{display:block;color:var(--mut);font:12.5px/1.4 ui-monospace,Menlo,monospace}
-.ev.arp b{color:var(--amb)}.ev.pkt b{color:var(--sky)}.ev.bad b{color:var(--pink)}.ev.warn b{color:var(--amb)}
+.ev.arp b{color:var(--amb)}.ev.pkt b{color:var(--acc)}.ev.bad b{color:var(--bad)}.ev.warn b{color:var(--amb)}
 #clist{max-height:60vh;overflow:auto}
 .samp{display:grid;gap:8px}.samp button{text-align:left;padding:10px 14px}.samp span{display:block;color:var(--mut);font-size:13px}
 details{border:1px solid var(--ln);border-radius:10px;padding:10px 12px}summary{cursor:pointer;font-weight:600}
 details ul{padding-left:18px;margin:8px 0 0;font-size:14px}details li{margin-bottom:6px}
 textarea{min-height:110px;font:13px ui-monospace,Menlo,monospace}
-.tk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;padding:10px 14px}.tk b{font-weight:600}.tk span{color:var(--mut);font-size:13px;grid-column:1}.tk i{font-style:normal;grid-row:1/3;grid-column:2;align-self:center;color:var(--sky);font-size:13px}
-.act{border:1px solid var(--sky);border-radius:12px;padding:14px;display:grid;gap:10px;background:#0a2a49}
-.kind{font-size:13px;color:var(--amb)}
+.tk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;padding:10px 14px}.tk b{font-weight:600}.tk span{color:var(--mut);font-size:13px;grid-column:1}.tk i{font-style:normal;grid-row:1/3;grid-column:2;align-self:center;color:var(--ok);font-size:13px;font-weight:600}
+.act{border:1px solid #b9d5da;border-radius:12px;padding:14px;display:grid;gap:10px;background:#f2f8f9}
+.kind{font-size:13px;color:var(--acc);font-weight:600}
 .obj{list-style:none;padding:0;margin:0;display:grid;gap:6px;font-size:15px}.obj li{display:grid;grid-template-columns:22px 1fr;gap:6px}
-.hintbox{border-left:3px solid var(--amb);padding:4px 10px;font-size:14px;color:var(--ink)}
-#dlg{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:9;padding:16px}
-#dlg .card{background:var(--pan);border:1px solid var(--ln);border-radius:14px;padding:16px;width:min(440px,100%);display:grid;gap:12px}
+.hintbox{border-left:3px solid #d9a441;background:#fbf5e8;padding:6px 10px;font-size:14px;border-radius:0 6px 6px 0}
+#dlg{position:fixed;inset:0;background:#2b3a4766;display:grid;place-items:center;z-index:9;padding:16px}
+#dlg .card{background:var(--pan);border:1px solid var(--ln);border-radius:14px;padding:16px;width:min(440px,100%);display:grid;gap:12px;box-shadow:0 12px 40px #2b3a4733}
 </style>
 <main>
  <section id="stage"><div id="hint"></div>
   <svg id="cv" viewBox="0 0 1000 640" aria-label="Network topology canvas"><g id="world"></g><g id="fx"></g></svg>
-  <div id="zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button><button id="zf">Fit</button></div>
+  <div id="dock" role="toolbar" aria-label="Build tools">
+   <button data-m="move" class="on" title="Select and move"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.5L10 19z"/></svg>Select</button>
+   <hr>
+   <button data-m="router" title="Add router"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8 10h8m-2-2 2 2-2 2M16 14H8m2-2-2 2 2 2"/></svg>Router</button>
+   <button data-m="switch" title="Add switch"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 10.5h10m-2-1.5 2 1.5-2 1.5M17 13.5H7m2-1.5-2 1.5 2 1.5"/></svg>Switch</button>
+   <button data-m="pc" title="Add PC"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>PC</button>
+   <button data-m="server" title="Add server"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h6"/></svg>Server</button>
+   <hr>
+   <button data-m="link" title="Connect ports"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.5 12h9"/></svg>Link</button>
+   <button data-m="delete" title="Delete"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Delete</button>
+  </div>
+  <div id="test" role="group" aria-label="Test tools"><button data-m="ping">Ping</button><button data-m="trace">Trace</button>
+   <select id="speed" aria-label="Animation speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+  <div id="zoom"><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button><button id="zf" aria-label="Fit to screen">Fit</button></div>
  </section>
  <aside id="side">
   <div class="tabs"><button data-t="dev" class="on">Device</button><button data-t="con">CLI</button><button data-t="task">Tasks</button><button data-t="cap">Capture</button><button data-t="lab">Labs</button></div>
@@ -114,8 +132,7 @@ textarea{min-height:110px;font:13px ui-monospace,Menlo,monospace}
    <div class="row"><button id="dl2">Download .json</button><button id="ul2">Upload .json</button></div>
    <textarea id="json" spellcheck="false" aria-label="Topology JSON" placeholder="Or paste topology JSON here"></textarea>
    <div class="row"><button id="exp">Show current</button><button id="cpy">Copy</button><button id="imp">Load text</button></div>
-   <button id="clear">Clear canvas</button>
-   <p class="mut" id="labmsg"></p>
+      <p class="mut" id="labmsg"></p>
    <details><summary>Port speeds and OSPF cost</summary><ul>
     <li>Routers: G0/0–3 (1GE), Fa0/0–1 (100M), Te0/0–1 (10GE). Switches: Fa0/1–8, G0/1–2, Te0/1–2. A link runs at the slower end's speed.</li>
     <li>OSPF cost = reference bandwidth ÷ link speed (minimum 1). The default reference is 100 Mbps, as on real Cisco and Huawei gear, so 100M, 1GE and 10GE all cost 1 until you raise it.</li>
@@ -130,21 +147,21 @@ textarea{min-height:110px;font:13px ui-monospace,Menlo,monospace}
  </aside>
 </main>
 <style>
-footer{border-top:1px solid var(--ln);margin-top:8px}
+footer{border-top:1px solid var(--ln);margin-top:8px;background:var(--pan)}
 .fw{max-width:1600px;margin:auto;padding:28px 16px 36px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px 48px}
 @media(max-width:800px){.fw{grid-template-columns:minmax(0,1fr)}}
 footer h2{margin-bottom:12px}footer p{margin:0 0 12px;max-width:62ch}
-.don{border:1px solid var(--ln);border-radius:14px;background:var(--pan);overflow:hidden}
+.don{border:1px solid var(--ln);border-radius:14px;background:var(--bg);overflow:hidden}
 .don div{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--ln);min-height:56px}
 .don div:last-child{border-bottom:0}.don span{color:var(--mut);font-size:14px}.don b{font-weight:600;overflow-wrap:anywhere}
-.don button{min-height:40px;padding:0 14px}.don button.done{background:var(--sky);color:var(--bg);border-color:var(--sky)}
+.don button{min-height:40px;padding:0 14px}.don button.done{background:var(--acc);color:#fff;border-color:var(--acc)}
 @media(max-width:420px){.don div{grid-template-columns:minmax(0,1fr) auto}.don span{grid-column:1/-1}}
 footer small{display:block;margin-top:10px;color:var(--mut);font-size:13px}
 </style>
 <footer><div class="fw">
  <section><h2>About this project</h2>
   <p>Built by <b>Nyambaatar Sersendemid</b>, transmission engineer (OTN/WDM, PTN, microwave and optical networks) at Mobicom, Ulaanbaatar.</p>
-  <p class="mut" style="font-size:16px">This simulator is free for everyone: engineers, students and teams who want to learn IP networking by building and breaking networks safely. If it helps you, you can support further development with a donation. Any amount is appreciated.</p>
+  <p style="color:var(--mut)">This simulator is free for everyone: engineers, students and teams who want to learn IP networking by building and breaking networks safely. If it helps you, you can support further development with a donation. Any amount is appreciated.</p>
  </section>
  <section><h2>Support the project</h2>
   <div class="don">
@@ -291,9 +308,9 @@ async function trace(n,dip){
 
 /* ---------- animation ---------- */
 function hop(h,c){return new Promise(res=>{const A=N(h.from),B=N(h.to);if(!A||!B||RM)return res();
- const dur=(380+(L(h.link)?.delay||0)*25)/speed;FX.innerHTML=`<circle r="9" fill="${c}" stroke="#0a2540" stroke-width="3"/>`;
+ const dur=(380+(L(h.link)?.delay||0)*25)/speed;FX.innerHTML=`<circle r="9" fill="${c}" stroke="#fff" stroke-width="3"/>`;
  const el=FX.firstChild,t0=performance.now(),st=now=>{const k=Math.min(1,(now-t0)/dur);el.setAttribute('cx',A.x+(B.x-A.x)*k);el.setAttribute('cy',A.y+(B.y-A.y)*k);k<1?requestAnimationFrame(st):res()};requestAnimationFrame(st)})}
-async function animate(a){if(!a)return;busy=true;for(const h of a.go)await hop(h,'#ff5c8a');for(const h of a.back)await hop(h,'#8fd3ff');FX.innerHTML='';busy=false}
+async function animate(a){if(!a)return;busy=true;for(const h of a.go)await hop(h,'#e8935a');for(const h of a.back)await hop(h,'#5b9bd5');FX.innerHTML='';busy=false}
 
 /* ---------- drawing ---------- */
 const ICON={
@@ -308,9 +325,9 @@ function render(){let h='';
   const fa=IF(a,l.ai),fb=IF(b,l.bi),ca=a.type==='router'&&ospfOn(a,fa)?icost(a,fa):null,cb=b.type==='router'&&ospfOn(b,fb)?icost(b,fb):null;
   const ct=ca!==null&&cb!==null?(ca===cb?` · cost ${ca}`:` · cost ${ca}/${cb}`):ca!==null||cb!==null?` · cost ${ca??cb}`:'';
   const xy=`x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"`;
-  h+=`<g data-l="${l.id}"><line ${xy} class="hit"/><line ${xy} stroke="${up?(s?'#8fd3ff':'#d6e7f7'):'#ff5c8a'}" stroke-width="${(sp>=10000?5:sp>=1000?3:1.6)+(s?1.5:0)}"${up?'':' stroke-dasharray="8 6"'}/>${lab(a,b,l.ai)}${lab(b,a,l.bi)}<text x="${(a.x+b.x)/2}" y="${(a.y+b.y)/2-9}" class="cost${up?'':' down'}">${up?sLab(sp)+ct+(l.loss?' · '+l.loss+'% loss':''):'DOWN'}</text></g>`});
+  h+=`<g data-l="${l.id}"><line ${xy} class="hit"/><line ${xy} stroke="${up?(s?'#3f7f8c':l.loss?'#d9a441':'#7fae8a'):'#c9736c'}" stroke-width="${(sp>=10000?5:sp>=1000?3:1.6)+(s?1.5:0)}"${up?'':' stroke-dasharray="8 6"'}/>${lab(a,b,l.ai)}${lab(b,a,l.bi)}<text x="${(a.x+b.x)/2}" y="${(a.y+b.y)/2-9}" class="cost${up?(l.loss?' lossy':''):' down'}">${up?sLab(sp)+ct+(l.loss?' · '+l.loss+'% loss':''):'DOWN'}</text></g>`});
  S.nodes.forEach(n=>{const s=sel&&sel.k==='n'&&sel.id===n.id,ip=n.type!=='router'&&n.type!=='switch'&&n.ifaces[0].ip;
-  h+=`<g data-n="${n.id}" transform="translate(${n.x} ${n.y})" class="${s?'sel':''}${pend===n.id?' pend':''}">${ICON[n.type]}<text y="46" class="nm">${esc(n.name)}</text>${ip?`<text y="62" class="ipl">${esc(ip)}</text>`:''}</g>`});
+  h+=`<g data-n="${n.id}" transform="translate(${n.x} ${n.y})" class="t-${n.type}${s?' sel':''}${pend===n.id?' pend':''}">${ICON[n.type]}<text y="46" class="nm">${esc(n.name)}</text>${ip?`<text y="62" class="ipl">${esc(ip)}</text>`:''}</g>`});
  W.innerHTML=h}
 const HINTS={move:'Drag devices to move them, drag empty space to pan. Tap a device or link to edit it.',router:'Tap empty space to place a router.',switch:'Tap empty space to place a switch.',pc:'Tap empty space to place a PC.',server:'Tap empty space to place a server.',link:'Tap two devices, then choose the port on each.',delete:'Tap a device or link to delete it.',ping:'Tap the source device, then the destination.',trace:'Tap the source device, then the destination.'};
 let noteT=0;function hint(t,note){const h=$('#hint');h.textContent=t||HINTS[mode];h.classList.toggle('note',!!note);clearTimeout(noteT);if(note)noteT=setTimeout(()=>hint(),4500)}
@@ -332,8 +349,9 @@ const setVB=()=>cv.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
 const kpx=()=>Math.max(vb.w/cv.clientWidth,vb.h/cv.clientHeight);
 function zoom(f,px,py){px??=vb.x+vb.w/2;py??=vb.y+vb.h/2;const w=Math.max(250,Math.min(4000,vb.w*f)),k=w/vb.w;vb={x:px-(px-vb.x)*k,y:py-(py-vb.y)*k,w,h:vb.h*k};setVB()}
 function fit(){if(!S.nodes.length){vb={x:0,y:0,w:1000,h:640};return setVB()}const xs=S.nodes.map(n=>n.x),ys=S.nodes.map(n=>n.y);
- const x0=Math.min(...xs)-70,x1=Math.max(...xs)+70,y0=Math.min(...ys)-60,y1=Math.max(...ys)+80,ar=cv.clientWidth/cv.clientHeight||1.5;
- let w=Math.max(x1-x0,300),h=Math.max(y1-y0,200);if(w/h>ar)h=w/ar;else w=h*ar;vb={x:(x0+x1)/2-w/2,y:(y0+y1)/2-h/2,w,h};setVB()}
+ const x0=Math.min(...xs)-60,x1=Math.max(...xs)+60,y0=Math.min(...ys)-50,y1=Math.max(...ys)+75,cw=cv.clientWidth||800,chh=cv.clientHeight||500,nar=matchMedia('(max-width:700px)').matches,L0=nar?14:84,R0=58,T0=nar?118:34,B0=60,iw=Math.max(100,cw-L0-R0),ih=Math.max(100,chh-T0-B0);
+ let w=Math.max(x1-x0,300),h=Math.max(y1-y0,200);if(w/h>iw/ih)h=w*ih/iw;else w=h*iw/ih;const k=w/iw;
+ vb={x:(x0+x1)/2-w/2-L0*k,y:(y0+y1)/2-h/2-T0*k,w:cw*k,h:chh*k};setVB()}
 $('#zi').onclick=()=>zoom(.8);$('#zo').onclick=()=>zoom(1.25);$('#zf').onclick=fit;
 cv.addEventListener('wheel',e=>{e.preventDefault();const p=pt(e);zoom(e.deltaY>0?1.12:.89,p.x,p.y)},{passive:false});
 cv.addEventListener('pointerdown',e=>{const g=e.target.closest('[data-n]'),gl=e.target.closest('[data-l]'),p=pt(e);
@@ -353,7 +371,7 @@ cv.addEventListener('pointerdown',e=>{const g=e.target.closest('[data-n]'),gl=e.
 cv.addEventListener('pointermove',e=>{if(pan){vb.x=pan.x-(e.clientX-pan.sx)*pan.k;vb.y=pan.y-(e.clientY-pan.sy)*pan.k;return setVB()}
  if(!drag)return;const p=pt(e);if(!drag.moved){snap();drag.moved=true}drag.n.x=Math.round(p.x-drag.dx);drag.n.y=Math.round(p.y-drag.dy);render()});
 const endDrag=()=>{if(drag&&drag.moved)save();drag=null;pan=null};cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
-document.querySelectorAll('#tools [data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;pend=null;document.querySelectorAll('#tools [data-m]').forEach(x=>x.classList.toggle('on',x===b));hint();render()});
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;pend=null;document.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x===b));hint();render()});
 $('#undo').onclick=undo;$('#speed').onchange=e=>speed=+e.target.value;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#dlg').hidden)return closeDlg();if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
  if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo()}
