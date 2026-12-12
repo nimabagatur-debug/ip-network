@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IP Network Lab</title>
+<meta name="claude:search" content="A browser-based IP network simulator in the spirit of Packet Tracer. Drag routers, switches, PCs and servers onto a canvas, cable chosen 100M, 1GE or 10GE ports, then configure them through a Cisco or Huawei style CLI with real command modes, static routes and OSPF. Ping and traceroute animate packets; commissioning and troubleshooting tasks check your work. Topologies download and upload as JSON.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--pan:#0d2d4d;--ln:#1e4a75;--ink:#fff;--mut:#a7c2dc;--sky:#8fd3ff;--pink:#ff5c8a;--amb:#ffd27a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Hanken Grotesk',system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--pan);border:1px solid var(--ln);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button.on,button.pri{background:var(--sky);color:var(--bg);border-color:var(--sky);font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+input,select,textarea{background:#081f37;border:1px solid var(--ln);border-radius:8px;padding:7px 9px;font-size:16px;min-height:40px;width:100%}
+pre,.scroll{overflow-x:auto}[hidden]{display:none!important}code{overflow-wrap:anywhere;color:var(--sky)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 18px;padding:14px 16px 4px;max-width:1600px;margin:auto}
+h1{font-weight:300;font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0;letter-spacing:-.01em}
+header p{margin:0;color:var(--mut);font-size:15px}
+#tools{display:flex;gap:8px;padding:10px 16px;max-width:1600px;margin:auto;align-items:center}
+#tools>*{flex:none}#tools .sep{width:1px;height:28px;background:var(--ln)}#tools select{width:auto;min-height:44px}
+</style>
+<header><h1>IP Network Lab</h1><p>Cable it, configure it from the CLI, then watch the packets travel.</p></header>
+<nav id="tools" class="scroll" aria-label="Tools">
+ <button data-m="move" class="on">Select</button>
+ <button data-m="router">+ Router</button><button data-m="switch">+ Switch</button><button data-m="pc">+ PC</button><button data-m="server">+ Server</button>
+ <button data-m="link">Link</button><button data-m="delete">Delete</button>
+ <span class="sep"></span>
+ <button data-m="ping">Ping</button><button data-m="trace">Trace</button>
+ <select id="speed" aria-label="Animation speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+ <span class="sep"></span>
+ <button id="undo">Undo</button><button id="dl">Download</button><button id="ul">Upload</button>
+ <input type="file" id="file" accept=".json,application/json" hidden>
+</nav>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0 16px 16px;max-width:1600px;margin:auto}
+#stage{position:relative;height:58vh;min-height:340px;border:1px solid var(--ln);border-radius:14px;background:#0b2a49 radial-gradient(#1d4a75 1.2px,transparent 1.6px) 0 0/24px 24px;overflow:hidden}
+#hint{position:absolute;left:12px;top:10px;right:12px;color:var(--mut);font-size:14px;pointer-events:none}
+#hint.note{color:var(--amb)}
+#cv{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+#zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}#zoom button{min-width:44px;padding:0 10px;background:#0d2d4dee}
+.body{fill:#0e3a63;stroke:var(--sky);stroke-width:2.5}.gl{stroke:var(--sky);stroke-width:2.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.sel .body{fill:var(--sky)}.sel .gl{stroke:var(--bg)}.pend .body{stroke:var(--pink);stroke-width:4}
+.nm{fill:#fff;font-weight:600;font-size:15px;text-anchor:middle}.ipl{fill:var(--mut);font-size:12px;text-anchor:middle}
+.ifl,.cost{font-size:12px;text-anchor:middle;paint-order:stroke;stroke:#0b2a49;stroke-width:4}.ifl{fill:var(--mut)}.cost{fill:var(--sky)}.down{fill:var(--pink)}
+@media(max-width:700px){.nm{font-size:22px}.ipl,.ifl,.cost{font-size:17px}}
+.hit{stroke:transparent;stroke-width:20}g[data-n]{cursor:grab}g[data-l]{cursor:pointer}
+#side{background:var(--pan);border:1px solid var(--ln);border-radius:14px;display:flex;flex-direction:column}
+.tabs{display:flex;gap:6px;padding:8px;border-bottom:1px solid var(--ln);overflow-x:auto}.tabs button{flex:1 0 auto;padding:0 10px}
+.pane{padding:14px;display:flex;flex-direction:column;gap:12px}
+@media(min-width:960px){main{grid-template-columns:minmax(0,1fr) 420px;height:calc(100dvh - 150px);min-height:540px}#stage{height:100%}#side{overflow:hidden}.pane{overflow:auto;flex:1}}
+h2{font-size:22px;font-weight:600;margin:0;line-height:1.2}h3{font-size:16px;margin:4px 0 0;font-weight:600}
+.mut{color:var(--mut);font-size:14px;margin:0}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)}
+label.chk{flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:16px}label.chk input{width:22px;height:22px;min-height:0}
+.ifr{display:grid;grid-template-columns:52px minmax(0,1fr) 52px 62px;gap:6px;align-items:center;font-size:14px}.ifr.hd{color:var(--mut);font-size:13px}
+.bad{color:var(--pink)}.ok{color:var(--sky)}.warn{color:var(--amb)}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 0}
+.rt{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px;align-items:center;font-size:14px}.rt button{min-height:36px;padding:0}
+pre.box{background:#081f37;border:1px solid var(--ln);border-radius:10px;padding:10px;margin:0;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}
+#cout{height:46vh;min-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+@media(min-width:960px){#cout{height:auto;flex:1}}
+.cmd{color:var(--sky)}
+#cform{display:flex;gap:6px;align-items:center}#cform button{flex:none;padding:0 12px}
+#cpr{font:14px ui-monospace,Menlo,monospace;color:var(--sky);flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cin{font-family:ui-monospace,Menlo,Consolas,monospace}
+.ev{border-bottom:1px solid var(--ln);padding:6px 0;font-size:14px}.ev b{font-weight:600}.ev small{display:block;color:var(--mut);font:12.5px/1.4 ui-monospace,Menlo,monospace}
+.ev.arp b{color:var(--amb)}.ev.pkt b{color:var(--sky)}.ev.bad b{color:var(--pink)}.ev.warn b{color:var(--amb)}
+#clist{max-height:60vh;overflow:auto}
+.samp{display:grid;gap:8px}.samp button{text-align:left;padding:10px 14px}.samp span{display:block;color:var(--mut);font-size:13px}
+details{border:1px solid var(--ln);border-radius:10px;padding:10px 12px}summary{cursor:pointer;font-weight:600}
+details ul{padding-left:18px;margin:8px 0 0;font-size:14px}details li{margin-bottom:6px}
+textarea{min-height:110px;font:13px ui-monospace,Menlo,monospace}
+.tk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;padding:10px 14px}.tk b{font-weight:600}.tk span{color:var(--mut);font-size:13px;grid-column:1}.tk i{font-style:normal;grid-row:1/3;grid-column:2;align-self:center;color:var(--sky);font-size:13px}
+.act{border:1px solid var(--sky);border-radius:12px;padding:14px;display:grid;gap:10px;background:#0a2a49}
+.kind{font-size:13px;color:var(--amb)}
+.obj{list-style:none;padding:0;margin:0;display:grid;gap:6px;font-size:15px}.obj li{display:grid;grid-template-columns:22px 1fr;gap:6px}
+.hintbox{border-left:3px solid var(--amb);padding:4px 10px;font-size:14px;color:var(--ink)}
+#dlg{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:9;padding:16px}
+#dlg .card{background:var(--pan);border:1px solid var(--ln);border-radius:14px;padding:16px;width:min(440px,100%);display:grid;gap:12px}
+</style>
+<main>
+ <section id="stage"><div id="hint"></div>
+  <svg id="cv" viewBox="0 0 1000 640" aria-label="Network topology canvas"><g id="world"></g><g id="fx"></g></svg>
+  <div id="zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button><button id="zf">Fit</button></div>
+ </section>
+ <aside id="side">
+  <div class="tabs"><button data-t="dev" class="on">Device</button><button data-t="con">CLI</button><button data-t="task">Tasks</button><button data-t="cap">Capture</button><button data-t="lab">Labs</button></div>
+  <div class="pane" id="p-dev"></div>
+  <div class="pane" id="p-con" hidden>
+   <select id="cdev" aria-label="CLI device"></select>
+   <pre class="box" id="cout"></pre>
+   <form id="cform" autocomplete="off"><span id="cpr">&gt;</span><input id="cin" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="enable, ?, show ip route"><button type="button" id="qm" aria-label="Help">?</button><button type="button" id="tabk">Tab</button><button>Run</button></form>
+  </div>
+  <div class="pane" id="p-task" hidden></div>
+  <div class="pane" id="p-cap" hidden>
+   <div class="row"><select id="cflt" aria-label="Filter"><option value="">All events</option><option value="arp">ARP</option><option value="pkt">IP packets</option><option value="bad">Errors and drops</option></select><button id="cclr">Clear</button></div>
+   <div id="clist"><p class="mut">Run a ping or traceroute. Every ARP request, frame and drop shows here, like a Wireshark trace.</p></div>
+  </div>
+  <div class="pane" id="p-lab" hidden>
+   <h2>Practice labs</h2>
+   <div class="samp">
+    <button data-s="A">OSPF triangle with a LAN<span>3 routers, switch, 2 PCs, server. Ping SRV1, then cut R1–R3 and trace again.</span></button>
+    <button data-s="B">Static routing, one bug<span>PC1 can't reach PC2. Find the missing return route on R2.</span></button>
+    <button data-s="C">OSPF ring and costs<span>4 routers in a ring. Change an interface cost and watch the path flip.</span></button>
+   </div>
+   <h3>Topology file</h3>
+   <div class="row"><button id="dl2">Download .json</button><button id="ul2">Upload .json</button></div>
+   <textarea id="json" spellcheck="false" aria-label="Topology JSON" placeholder="Or paste topology JSON here"></textarea>
+   <div class="row"><button id="exp">Show current</button><button id="cpy">Copy</button><button id="imp">Load text</button></div>
+   <button id="clear">Clear canvas</button>
+   <p class="mut" id="labmsg"></p>
+   <details><summary>Port speeds and OSPF cost</summary><ul>
+    <li>Routers: G0/0–3 (1GE), Fa0/0–1 (100M), Te0/0–1 (10GE). Switches: Fa0/1–8, G0/1–2, Te0/1–2. A link runs at the slower end's speed.</li>
+    <li>OSPF cost = reference bandwidth ÷ link speed (minimum 1). The default reference is 100 Mbps, as on real Cisco and Huawei gear, so 100M, 1GE and 10GE all cost 1 until you raise it.</li>
+   </ul></details>
+   <details><summary>Why these features</summary><ul>
+    <li><b>Packet Tracer</b>: animated packets, ARP and MAC tables, Cisco CLI modes, activity checking.</li>
+    <li><b>GNS3 / EVE-NG</b>: link failure, packet capture, multi-vendor. Huawei VRP modes and <code>display</code> commands included.</li>
+    <li><b>Containerlab</b>: topology as code, as JSON download and upload.</li>
+    <li><b>CORE / Mininet</b>: per-link delay and loss.</li>
+   </ul></details>
+  </div>
+ </aside>
+</main>
+<style>
+footer{border-top:1px solid var(--ln);margin-top:8px}
+.fw{max-width:1600px;margin:auto;padding:28px 16px 36px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px 48px}
+@media(max-width:800px){.fw{grid-template-columns:minmax(0,1fr)}}
+footer h2{margin-bottom:12px}footer p{margin:0 0 12px;max-width:62ch}
+.don{border:1px solid var(--ln);border-radius:14px;background:var(--pan);overflow:hidden}
+.don div{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--ln);min-height:56px}
+.don div:last-child{border-bottom:0}.don span{color:var(--mut);font-size:14px}.don b{font-weight:600;overflow-wrap:anywhere}
+.don button{min-height:40px;padding:0 14px}.don button.done{background:var(--sky);color:var(--bg);border-color:var(--sky)}
+@media(max-width:420px){.don div{grid-template-columns:minmax(0,1fr) auto}.don span{grid-column:1/-1}}
+footer small{display:block;margin-top:10px;color:var(--mut);font-size:13px}
+</style>
+<footer><div class="fw">
+ <section><h2>About this project</h2>
+  <p>Built by <b>Nyambaatar Sersendemid</b>, transmission engineer (OTN/WDM, PTN, microwave and optical networks) at Mobicom, Ulaanbaatar.</p>
+  <p class="mut" style="font-size:16px">This simulator is free for everyone: engineers, students and teams who want to learn IP networking by building and breaking networks safely. If it helps you, you can support further development with a donation. Any amount is appreciated.</p>
+ </section>
+ <section><h2>Support the project</h2>
+  <div class="don">
+   <div><span>Bank</span><b>Хаан банк (Khan Bank)</b></div>
+   <div><span>Account holder</span><b>Бадмаараг</b></div>
+   <div><span>Account number</span><b id="acc">5251544970</b><button data-copy="acc">Copy</button></div>
+   <div><span>IBAN</span><b id="iban">MN28 0005 0052 5154 4970</b><button data-copy="iban">Copy</button></div>
+  </div>
+  <small>Donations are optional. The simulator stays free.</small>
+ </section>
+</div></footer>
+<div id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgt"><div class="card">
+ <h2 id="dlgt">Connect</h2>
+ <label id="pal">Port A<select id="pa"></select></label>
+ <label id="pbl">Port B<select id="pb"></select></label>
+ <p class="mut" id="pmsg"></p>
+ <div class="row"><button id="pcancel">Cancel</button><button id="pok" class="pri">Connect</button></div>
+</div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s),cv=$('#cv'),W=$('#world'),FX=$('#fx');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const T={router:{l:'R',p:[['G0/',0,4,1000],['Fa0/',0,2,100],['Te0/',0,2,10000]]},switch:{l:'SW',p:[['Fa0/',1,8,100],['G0/',1,2,1000],['Te0/',1,2,10000]]},pc:{l:'PC',p:[['eth',0,1,1000]]},server:{l:'SRV',p:[['eth',0,1,1000]]}};
+const KEY='ipnetlab.v1',TKEY='ipnetlab.tasks',RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let S={nodes:[],links:[],seq:1},sel=null,mode='move',pend=null,hist=[],speed=1,busy=false,CAP=[],evN=0,CHK=false;
+let con={dev:null,st:{}};
+
+/* ---------- model ---------- */
+const rmac=()=>'02:'+Array.from({length:5},()=>(Math.random()*256|0).toString(16).padStart(2,'0')).join(':');
+const N=id=>S.nodes.find(n=>n.id===id),L=id=>S.links.find(l=>l.id===id),IF=(n,nm)=>n&&n.ifaces.find(f=>f.name===nm),byName=s=>S.nodes.find(n=>n.name===s);
+const spdOf=nm=>/^te/i.test(nm)?10000:/^fa/i.test(nm)?100:1000,spd=f=>f.speed||spdOf(f.name);
+const sLab=s=>s>=10000?'10G':s>=1000?'1G':'100M';
+function mkNode(type,x,y,name){const t=T[type];let nm=name;if(!nm){let i=1;while(S.nodes.some(n=>n.name===t.l+i))i++;nm=t.l+i}
+ const ifaces=[];t.p.forEach(([p,s,c,sp])=>{for(let i=0;i<c;i++)ifaces.push({name:p+(s+i),speed:sp,ip:'',pre:24,mac:rmac(),link:null,shut:false,cost:null})});
+ const n={id:'n'+S.seq++,type,name:nm,x,y,vendor:'cisco',ospf:type==='router',refbw:100,gw:'',routes:[],arp:{},mact:{},ifaces};
+ S.nodes.push(n);return n}
+function mkLink(a,ai,b,bi){const fa=IF(a,ai),fb=IF(b,bi);if(!fa||!fb||fa.link||fb.link||a===b)return null;
+ const l={id:'l'+S.seq++,a:a.id,ai,b:b.id,bi,up:true,delay:2,loss:0};fa.link=fb.link=l.id;S.links.push(l);return l}
+function delLink(l){[[l.a,l.ai],[l.b,l.bi]].forEach(([id,f])=>{const i=IF(N(id),f);if(i)i.link=null});S.links=S.links.filter(x=>x!==l)}
+function delNode(n){S.links.filter(l=>l.a===n.id||l.b===n.id).forEach(delLink);S.nodes=S.nodes.filter(x=>x!==n)}
+const peerOf=(n,f)=>{const l=f.link&&L(f.link);if(!l)return null;return l.a===n.id?{n:N(l.b),f:l.bi}:{n:N(l.a),f:l.ai}};
+
+/* ---------- IP helpers ---------- */
+const ipN=s=>{const m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s??'').trim());if(!m)return null;const p=m.slice(1).map(Number);if(p.some(v=>v>255))return null;return((p[0]<<24)>>>0)+(p[1]<<16)+(p[2]<<8)+p[3]};
+const nIp=n=>[n>>>24,n>>16&255,n>>8&255,n&255].join('.');
+const mask=p=>p?(0xffffffff<<(32-p))>>>0:0,netN=(ip,p)=>(ip&mask(p))>>>0;
+function parsePre(s){s=String(s??'').trim().replace(/^\//,'');if(/^\d{1,2}$/.test(s)){const v=+s;return v<=32?v:null}
+ const m=ipN(s);if(m===null)return null;const b=m.toString(2).padStart(32,'0');if(!/^1*0*$/.test(b))return null;const z=b.indexOf('0');return z<0?32:z}
+
+/* ---------- links, speeds, segments ---------- */
+const linkUp=l=>{if(!l||!l.up)return false;const a=IF(N(l.a),l.ai),b=IF(N(l.b),l.bi);return !!(a&&b&&!a.shut&&!b.shut)};
+const fUp=f=>!!f.link&&linkUp(L(f.link));
+const lspeed=l=>Math.min(spd(IF(N(l.a),l.ai)),spd(IF(N(l.b),l.bi)));
+const icost=(n,f)=>f.cost??Math.max(1,Math.floor((n.refbw||100)/(f.link?lspeed(L(f.link)):spd(f))));
+function segs(){const par=new Map(),find=k=>{if(!par.has(k))par.set(k,k);let r=k;while(par.get(r)!==r)r=par.get(r);par.set(k,r);return r};
+ const key=(n,f)=>n.type==='switch'?'S'+n.id:n.id+':'+f;
+ S.links.forEach(l=>{if(linkUp(l)){const a=find(key(N(l.a),l.ai)),b=find(key(N(l.b),l.bi));if(a!==b)par.set(a,b)}});
+ return(n,fn)=>{const f=IF(n,fn);return f&&fUp(f)?find(key(n,fn)):null}}
+function onSeg(sg,seg){const r=[];if(seg===null)return r;S.nodes.forEach(n=>{if(n.type!=='switch')n.ifaces.forEach(f=>{if(f.ip&&sg(n,f.name)===seg)r.push({n,f})})});return r}
+function l2path(a,ai,b,bi){
+ const oth=(l,id)=>l.a===id?{n:N(l.b),f:l.bi}:{n:N(l.a),f:l.ai};
+ const L0=L(IF(a,ai).link),o=oth(L0,a.id),h0={from:a.id,to:o.n.id,link:L0.id,toIf:o.f};
+ if(o.n===b&&o.f===bi)return[h0];if(o.n.type!=='switch')return null;
+ const q=[[o.n,[h0]]],seen=new Set([o.n.id]);
+ while(q.length){const[s,p]=q.shift();for(const l of S.links){if(!linkUp(l)||(l.a!==s.id&&l.b!==s.id))continue;
+  const x=oth(l,s.id),h={from:s.id,to:x.n.id,link:l.id,toIf:x.f};if(x.n===b&&x.f===bi)return[...p,h];
+  if(x.n.type==='switch'&&!seen.has(x.n.id)){seen.add(x.n.id);q.push([x.n,[...p,h]])}}}
+ return null}
+
+/* ---------- routing ---------- */
+const connected=n=>n.ifaces.filter(f=>f.ip&&fUp(f)&&ipN(f.ip)!==null).map(f=>({c:'C',net:netN(ipN(f.ip),f.pre),pre:f.pre,ifn:f.name,nh:null,ad:0,m:0}));
+function best(rs,ip){let b=null;rs.forEach(r=>{if(netN(ip,r.pre)===r.net&&(!b||r.pre>b.pre||(r.pre===b.pre&&(r.ad<b.ad||(r.ad===b.ad&&r.m<b.m)))))b=r});return b}
+function ospfOn(n,f){if(n.type!=='router'||!n.ospf||!f.ip)return false;const ip=ipN(f.ip);if(ip===null)return false;
+ if(!Array.isArray(n.ospfNets))return true;return n.ospfNets.some(x=>{const w=ipN(x.wild);return((ip&~w)>>>0)===((ipN(x.net)&~w)>>>0)})}
+function ospfG(){const sg=segs(),E=new Map(),NETS=new Map();
+ S.nodes.filter(n=>n.type==='router'&&n.ospf).forEach(r=>{const e=[],ns=[];
+  r.ifaces.forEach(f=>{if(!fUp(f)||!ospfOn(r,f))return;const ip=ipN(f.ip),cost=icost(r,f),net=netN(ip,f.pre);ns.push({net,pre:f.pre,cost});
+   onSeg(sg,sg(r,f.name)).forEach(o=>{if(o.n!==r&&ospfOn(o.n,o.f)&&o.f.pre===f.pre&&netN(ipN(o.f.ip),o.f.pre)===net)e.push({to:o.n.id,cost,ifn:f.name,nh:o.f.ip,peer:o.n.name})})});
+  E.set(r.id,e);NETS.set(r.id,ns)});
+ return{E,NETS}}
+function ospfRoutes(src,G){if(!G.E.has(src.id))return[];
+ const d=new Map([[src.id,0]]),first=new Map(),done=new Set();
+ for(;;){let u=null,du=Infinity;d.forEach((v,k)=>{if(!done.has(k)&&v<du){du=v;u=k}});if(u===null)break;done.add(u);
+  (G.E.get(u)||[]).forEach(e=>{const nd=du+e.cost;if(!d.has(e.to)||nd<d.get(e.to)){d.set(e.to,nd);first.set(e.to,u===src.id?{ifn:e.ifn,nh:e.nh}:first.get(u))}})}
+ const own=new Set(connected(src).map(c=>c.net+'/'+c.pre)),out=new Map();
+ d.forEach((dist,id)=>{if(id===src.id)return;(G.NETS.get(id)||[]).forEach(t=>{const k=t.net+'/'+t.pre;if(own.has(k))return;const m=dist+t.cost,c=out.get(k);
+  if(!c||m<c.m)out.set(k,{c:'O',net:t.net,pre:t.pre,nh:first.get(id).nh,ifn:first.get(id).ifn,ad:110,m})})});
+ return[...out.values()]}
+function rtable(n,G){if(n.type==='switch')return[];
+ const C=connected(n),r=[...C],st=n.type==='router'?n.routes:(n.gw?[{net:'0.0.0.0',pre:0,nh:n.gw}]:[]);
+ st.forEach(s=>{const nh=ipN(s.nh),net=ipN(s.net);if(nh===null||net===null)return;const c=best(C,nh);if(c)r.push({c:'S',net:netN(net,s.pre),pre:s.pre,nh:s.nh,ifn:c.ifn,ad:1,m:0})});
+ if(n.type==='router'&&n.ospf)ospfRoutes(n,G||ospfG()).forEach(o=>{if(!r.some(x=>x.net===o.net&&x.pre===o.pre))r.push(o)});
+ return r.sort((a,b)=>a.net-b.net||b.pre-a.pre)}
+
+/* ---------- forwarding engine ---------- */
+const E=(n,text,cls,d)=>({k:++evN,n:n.name,text,cls,d});
+function fwd(src,sip,dip,ttl,ev,kind){
+ const sg=segs(),G=ospfG(),hops=[];let cur=src,inIf=null;
+ for(let g=0;g<64;g++){
+  if(cur.ifaces.some(f=>f.ip===dip&&fUp(f)))return{ok:true,hops,at:cur,inIf,ttl};
+  if(cur!==src){
+   if(cur.type!=='router'){ev.push(E(cur,`Dropped: ${cur.name} is a host and does not route`,'bad'));return{ok:false,why:'drop',hops,at:cur}}
+   ttl--;if(ttl<=0){ev.push(E(cur,`TTL expired, ICMP time-exceeded sent to ${sip}`,'warn'));return{ok:false,why:'ttl',hops,at:cur,inIf}}}
+  const rt=best(rtable(cur,G),ipN(dip));
+  if(!rt){ev.push(E(cur,`No route to ${dip}, packet dropped`,'bad'));return{ok:false,why:'noroute',hops,at:cur}}
+  const nh=rt.nh||dip,f=IF(cur,rt.ifn),tgt=onSeg(sg,sg(cur,f.name)).find(o=>o.f.ip===nh&&o.n!==cur);
+  if(!cur.arp[nh]||!tgt||cur.arp[nh].mac!==tgt.f.mac){
+   ev.push(E(cur,`ARP who-has ${nh}? tell ${f.ip}`,'arp',`Eth ${f.mac} → ff:ff:ff:ff:ff:ff  ARP request`));
+   if(!tgt){delete cur.arp[nh];ev.push(E(cur,`ARP timeout: nobody has ${nh} on ${f.name}`,'bad'));return{ok:false,why:'arp',hops,at:cur}}
+   cur.arp[nh]={mac:tgt.f.mac,ifn:f.name};tgt.n.arp[f.ip]={mac:f.mac,ifn:tgt.f.name};
+   ev.push(E(tgt.n,`ARP reply: ${nh} is-at ${tgt.f.mac}`,'arp',`Eth ${tgt.f.mac} → ${f.mac}  ARP reply`))}
+  const path=l2path(cur,f.name,tgt.n,tgt.f.name);
+  if(!path){ev.push(E(cur,'No layer-2 path','bad'));return{ok:false,why:'l2',hops,at:cur}}
+  path.forEach(h=>{const to=N(h.to);if(to.type==='switch')to.mact[f.mac]=h.toIf});
+  ev.push(E(cur,`${kind} ${sip} → ${dip} out ${f.name}, next hop ${nh}${rt.c!=='C'?` [${rt.c}]`:''}`,'pkt',`Eth ${f.mac} → ${tgt.f.mac}  IPv4 ${sip} → ${dip} TTL=${ttl}`));
+  for(const h of path){hops.push(h);const l=L(h.link);if(!CHK&&l.loss&&Math.random()*100<l.loss){ev.push(E(N(h.from),`Lost on link ${N(l.a).name}–${N(l.b).name} (${l.loss}% loss)`,'bad'));return{ok:false,why:'loss',hops,at:N(h.from)}}}
+  cur=tgt.n;inIf=tgt.f}
+ return{ok:false,why:'loop',hops,at:cur}}
+const why=r=>({noroute:`no route at ${r.at.name}`,arp:`ARP failed at ${r.at.name}`,loss:'lost on a link',drop:`dropped at ${r.at.name}`,ttl:'TTL expired',loop:'routing loop',l2:'no L2 path'}[r.why]||r.why);
+const delay=hs=>hs.reduce((s,h)=>s+(L(h.link)?.delay||0),0);
+function srcIp(n,dip){const rt=best(rtable(n),ipN(dip));return rt?IF(n,rt.ifn).ip:null}
+async function ping(n,dip,count=4){
+ if(ipN(dip)===null)return[['% Invalid IP address','bad']];
+ if(n.ifaces.some(f=>f.ip===dip))return[[`Reply from ${dip}: local address, time<1ms`,'ok']];
+ const sip=srcIp(n,dip);if(!sip){addCap([E(n,`No route to ${dip}`,'bad')]);return[[`% Destination unreachable: no route to ${dip} on ${n.name}`,'bad']]}
+ const out=[[`Pinging ${dip} from ${sip} with 32 bytes:`]];let ok=0,anim=null;
+ for(let i=0;i<count;i++){const ev=[],r=fwd(n,sip,dip,64,ev,'ICMP echo');let b=null;
+  if(r.ok)b=fwd(r.at,dip,sip,64,ev,'ICMP reply');addCap(ev);
+  if(r.ok&&b.ok){ok++;out.push([`Reply from ${dip}: bytes=32 time=${Math.round(delay(r.hops)+delay(b.hops)+Math.random()*2+1)}ms TTL=${b.ttl}`,'ok'])}
+  else out.push([r.ok?`Request timed out (reply ${why(b)})`:r.why==='loss'?'Request timed out':`Destination host unreachable (${why(r)})`,'bad']);
+  if(!anim)anim={go:r.hops,back:b?b.hops:[]}}
+ out.push([`Success rate ${ok*100/count}% (${ok}/${count})`,ok===count?'ok':ok?'warn':'bad']);
+ await animate(anim);return out}
+async function trace(n,dip){
+ if(ipN(dip)===null)return[['% Invalid IP address','bad']];
+ const sip=srcIp(n,dip);if(!sip)return[[`% No route to ${dip} on ${n.name}`,'bad']];
+ const out=[[`Tracing route to ${dip}, max 30 hops`]];let last=null;
+ for(let t=1;t<=30;t++){const ev=[],r=fwd(n,sip,dip,t,ev,'UDP probe');addCap(ev);last=r;
+  if(r.ok){out.push([`${String(t).padStart(2)}  ${dip}  ${r.at.name}  ${delay(r.hops)*2+1} ms`,'ok']);break}
+  if(r.why==='ttl'){out.push([`${String(t).padStart(2)}  ${r.inIf?r.inIf.ip:'?'}  ${r.at.name}  ${delay(r.hops)*2+1} ms`]);continue}
+  out.push([`${String(t).padStart(2)}  *  ${why(r)}`,'bad']);break}
+ await animate({go:last.hops,back:[]});return out}
+
+/* ---------- animation ---------- */
+function hop(h,c){return new Promise(res=>{const A=N(h.from),B=N(h.to);if(!A||!B||RM)return res();
+ const dur=(380+(L(h.link)?.delay||0)*25)/speed;FX.innerHTML=`<circle r="9" fill="${c}" stroke="#0a2540" stroke-width="3"/>`;
+ const el=FX.firstChild,t0=performance.now(),st=now=>{const k=Math.min(1,(now-t0)/dur);el.setAttribute('cx',A.x+(B.x-A.x)*k);el.setAttribute('cy',A.y+(B.y-A.y)*k);k<1?requestAnimationFrame(st):res()};requestAnimationFrame(st)})}
+async function animate(a){if(!a)return;busy=true;for(const h of a.go)await hop(h,'#ff5c8a');for(const h of a.back)await hop(h,'#8fd3ff');FX.innerHTML='';busy=false}
+
+/* ---------- drawing ---------- */
+const ICON={
+ router:'<circle r="25" class="body"/><path class="gl" d="M-13-6h24m-6-6 6 6-6 6M13 7h-24m6-6-6 6 6 6"/>',
+ switch:'<rect x="-31" y="-19" width="62" height="38" rx="7" class="body"/><path class="gl" d="M-19-6h36m-6-5 6 5-6 5M19 7h-36m6-5-6 5 6 5"/>',
+ pc:'<rect x="-23" y="-22" width="46" height="32" rx="4" class="body"/><path class="gl" d="M-10 21h20M0 11v10"/>',
+ server:'<rect x="-18" y="-27" width="36" height="54" rx="4" class="body"/><path class="gl" d="M-10-14h20M-10-3h20M-10 8h20"/>'};
+function render(){let h='';
+ S.links.forEach(l=>{const a=N(l.a),b=N(l.b);if(!a||!b)return;const up=linkUp(l),s=sel&&sel.k==='l'&&sel.id===l.id,sp=lspeed(l);
+  const lab=(n,o,fn)=>{const f=IF(n,fn),dx=o.x-n.x,dy=o.y-n.y,d=Math.hypot(dx,dy)||1,t=Math.min(.4,58/d),x=n.x+dx*t-dy/d*14,y=n.y+dy*t+dx/d*14;
+   return`<text x="${x}" y="${y+4}" class="ifl">${esc(fn)}${f&&f.ip&&n.type==='router'?' .'+esc(f.ip.split('.')[3]):''}</text>`};
+  const fa=IF(a,l.ai),fb=IF(b,l.bi),ca=a.type==='router'&&ospfOn(a,fa)?icost(a,fa):null,cb=b.type==='router'&&ospfOn(b,fb)?icost(b,fb):null;
+  const ct=ca!==null&&cb!==null?(ca===cb?` · cost ${ca}`:` · cost ${ca}/${cb}`):ca!==null||cb!==null?` · cost ${ca??cb}`:'';
+  const xy=`x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"`;
+  h+=`<g data-l="${l.id}"><line ${xy} class="hit"/><line ${xy} stroke="${up?(s?'#8fd3ff':'#d6e7f7'):'#ff5c8a'}" stroke-width="${(sp>=10000?5:sp>=1000?3:1.6)+(s?1.5:0)}"${up?'':' stroke-dasharray="8 6"'}/>${lab(a,b,l.ai)}${lab(b,a,l.bi)}<text x="${(a.x+b.x)/2}" y="${(a.y+b.y)/2-9}" class="cost${up?'':' down'}">${up?sLab(sp)+ct+(l.loss?' · '+l.loss+'% loss':''):'DOWN'}</text></g>`});
+ S.nodes.forEach(n=>{const s=sel&&sel.k==='n'&&sel.id===n.id,ip=n.type!=='router'&&n.type!=='switch'&&n.ifaces[0].ip;
+  h+=`<g data-n="${n.id}" transform="translate(${n.x} ${n.y})" class="${s?'sel':''}${pend===n.id?' pend':''}">${ICON[n.type]}<text y="46" class="nm">${esc(n.name)}</text>${ip?`<text y="62" class="ipl">${esc(ip)}</text>`:''}</g>`});
+ W.innerHTML=h}
+const HINTS={move:'Drag devices to move them, drag empty space to pan. Tap a device or link to edit it.',router:'Tap empty space to place a router.',switch:'Tap empty space to place a switch.',pc:'Tap empty space to place a PC.',server:'Tap empty space to place a server.',link:'Tap two devices, then choose the port on each.',delete:'Tap a device or link to delete it.',ping:'Tap the source device, then the destination.',trace:'Tap the source device, then the destination.'};
+let noteT=0;function hint(t,note){const h=$('#hint');h.textContent=t||HINTS[mode];h.classList.toggle('note',!!note);clearTimeout(noteT);if(note)noteT=setTimeout(()=>hint(),4500)}
+
+/* ---------- state ---------- */
+function snap(){hist.push(JSON.stringify(S));if(hist.length>60)hist.shift()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function refresh(){save();render();panel();fillDev();if(cur==='task')drawTasks()}
+function undo(){if(!hist.length)return hint('Nothing to undo',1);S=migrate(JSON.parse(hist.pop()));if(sel&&!(sel.k==='n'?N(sel.id):L(sel.id)))sel=null;refresh()}
+function migrate(o){const nn=id=>o.nodes.find(n=>n.id===id);
+ o.nodes.forEach(n=>{n.vendor??='cisco';n.refbw??=100;n.routes??=[];n.gw??='';n.arp={};n.mact={};n.ifaces.forEach(f=>{f.speed??=spdOf(f.name);if(!('cost' in f))f.cost=null;f.shut=!!f.shut})});
+ o.links.forEach(l=>{if(typeof l.cost==='number'&&l.cost!==10)[[l.a,l.ai],[l.b,l.bi]].forEach(([id,fn])=>{const f=nn(id)?.ifaces.find(x=>x.name===fn);if(f&&f.cost==null)f.cost=l.cost});delete l.cost;l.delay??=2;l.loss??=0;l.up??=true});
+ o.seq=Math.max(o.seq||1,1+Math.max(0,...[...o.nodes,...o.links].map(x=>+String(x.id).slice(1)||0)));return o}
+
+/* ---------- canvas input ---------- */
+let drag=null,vb={x:0,y:0,w:1000,h:640},pan=null;
+const pt=e=>{const p=cv.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(cv.getScreenCTM().inverse())};
+const setVB=()=>cv.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+const kpx=()=>Math.max(vb.w/cv.clientWidth,vb.h/cv.clientHeight);
+function zoom(f,px,py){px??=vb.x+vb.w/2;py??=vb.y+vb.h/2;const w=Math.max(250,Math.min(4000,vb.w*f)),k=w/vb.w;vb={x:px-(px-vb.x)*k,y:py-(py-vb.y)*k,w,h:vb.h*k};setVB()}
+function fit(){if(!S.nodes.length){vb={x:0,y:0,w:1000,h:640};return setVB()}const xs=S.nodes.map(n=>n.x),ys=S.nodes.map(n=>n.y);
+ const x0=Math.min(...xs)-70,x1=Math.max(...xs)+70,y0=Math.min(...ys)-60,y1=Math.max(...ys)+80,ar=cv.clientWidth/cv.clientHeight||1.5;
+ let w=Math.max(x1-x0,300),h=Math.max(y1-y0,200);if(w/h>ar)h=w/ar;else w=h*ar;vb={x:(x0+x1)/2-w/2,y:(y0+y1)/2-h/2,w,h};setVB()}
+$('#zi').onclick=()=>zoom(.8);$('#zo').onclick=()=>zoom(1.25);$('#zf').onclick=fit;
+cv.addEventListener('wheel',e=>{e.preventDefault();const p=pt(e);zoom(e.deltaY>0?1.12:.89,p.x,p.y)},{passive:false});
+cv.addEventListener('pointerdown',e=>{const g=e.target.closest('[data-n]'),gl=e.target.closest('[data-l]'),p=pt(e);
+ if(g){const n=N(g.dataset.n);
+  if(mode==='delete'){snap();delNode(n);if(sel&&sel.id===n.id)sel=null;return refresh()}
+  if(mode==='link'){if(!pend||!N(pend)){if(!n.ifaces.some(f=>!f.link))return hint(`${n.name} has no free port`,1);pend=n.id;hint('Now tap the second device');return render()}
+   if(pend===n.id)return;const a=N(pend);pend=null;render();return portDlg(a,n)}
+  if(mode==='ping'||mode==='trace'){if(!pend||!N(pend)){pend=n.id;hint('Now tap the destination');return render()}
+   const a=N(pend);pend=null;render();hint();const f=n.ifaces.find(f=>f.ip&&fUp(f))||n.ifaces.find(f=>f.ip);
+   if(!f)return hint(`${n.name} has no IP address yet`,1);return run(a,`${mode==='ping'?'ping':(a.type==='router'||a.type==='switch'?'traceroute':'tracert')} ${f.ip}`)}
+  sel={k:'n',id:n.id};drag={n,dx:p.x-n.x,dy:p.y-n.y,moved:false};cv.setPointerCapture(e.pointerId);render();panel();return}
+ if(gl){const l=L(gl.dataset.l);if(mode==='delete'){snap();delLink(l);if(sel&&sel.id===l.id)sel=null;return refresh()}
+  sel={k:'l',id:l.id};render();panel();return}
+ if(T[mode]){snap();const n=mkNode(mode,Math.round(p.x),Math.round(p.y));sel={k:'n',id:n.id};return refresh()}
+ if(mode==='move'){pan={sx:e.clientX,sy:e.clientY,x:vb.x,y:vb.y,k:kpx()};cv.setPointerCapture(e.pointerId)}
+ sel=null;pend=null;hint();render();panel()});
+cv.addEventListener('pointermove',e=>{if(pan){vb.x=pan.x-(e.clientX-pan.sx)*pan.k;vb.y=pan.y-(e.clientY-pan.sy)*pan.k;return setVB()}
+ if(!drag)return;const p=pt(e);if(!drag.moved){snap();drag.moved=true}drag.n.x=Math.round(p.x-drag.dx);drag.n.y=Math.round(p.y-drag.dy);render()});
+const endDrag=()=>{if(drag&&drag.moved)save();drag=null;pan=null};cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+document.querySelectorAll('#tools [data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;pend=null;document.querySelectorAll('#tools [data-m]').forEach(x=>x.classList.toggle('on',x===b));hint();render()});
+$('#undo').onclick=undo;$('#speed').onchange=e=>speed=+e.target.value;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#dlg').hidden)return closeDlg();if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
+ if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo()}
+ if((e.key==='Delete'||e.key==='Backspace')&&sel){snap();sel.k==='n'?delNode(N(sel.id)):delLink(L(sel.id));sel=null;refresh()}});
+
+/* ---------- port picker ---------- */
+let dlgPair=null;
+function portOpts(n,pref){const free=n.ifaces.filter(f=>!f.link),pick=(pref&&free.find(f=>spd(f)===pref))||free[0];
+ return n.ifaces.map(f=>{const p=peerOf(n,f);return`<option value="${esc(f.name)}"${f.link?' disabled':''}${f===pick?' selected':''}>${esc(f.name)} · ${sLab(spd(f))}${p?` · in use → ${esc(p.n.name)} ${esc(p.f)}`:' · free'}</option>`}).join('')}
+function portDlg(a,b){if(!b.ifaces.some(f=>!f.link))return hint(`${b.name} has no free port`,1);dlgPair=[a,b];
+ $('#dlgt').textContent=`Connect ${a.name} to ${b.name}`;$('#pal').firstChild.textContent=`${a.name} port`;$('#pbl').firstChild.textContent=`${b.name} port`;
+ $('#pa').innerHTML=portOpts(a);$('#pb').innerHTML=portOpts(b,spd(IF(a,$('#pa').value)));pchk();$('#dlg').hidden=false;$('#pa').focus()}
+function pchk(){const[a,b]=dlgPair,sa=spd(IF(a,$('#pa').value)),sb=spd(IF(b,$('#pb').value));
+ $('#pmsg').textContent=sa===sb?`Link speed ${sLab(sa)}.`:`Speeds differ (${sLab(sa)} and ${sLab(sb)}). The link will run at ${sLab(Math.min(sa,sb))}.`;$('#pmsg').className=sa===sb?'mut':'warn'}
+function closeDlg(){$('#dlg').hidden=true;dlgPair=null;hint()}
+$('#pa').onchange=()=>{const[a,b]=dlgPair;$('#pb').innerHTML=portOpts(b,spd(IF(a,$('#pa').value)));pchk()};$('#pb').onchange=pchk;
+$('#pcancel').onclick=closeDlg;$('#dlg').onclick=e=>{if(e.target.id==='dlg')closeDlg()};
+$('#pok').onclick=()=>{const[a,b]=dlgPair;snap();const l=mkLink(a,$('#pa').value,b,$('#pb').value);if(!l){hist.pop();return hint('Those ports cannot be linked',1)}
+ a.arp={};b.arp={};sel={k:'l',id:l.id};closeDlg();refresh()};
+
+/* ---------- tabs ---------- */
+let cur='dev';
+function tab(t){cur=t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));['dev','con','task','cap','lab'].forEach(k=>$('#p-'+k).hidden=k!==t);
+ if(t==='con'){fillDev();$('#cout').scrollTop=1e9}if(t==='task')drawTasks()}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+
+/* ---------- device panel ---------- */
+const fmtR=r=>`${r.c==='S'&&r.pre===0?'S*':r.c}    ${nIp(r.net)}/${r.pre}`+(r.c==='C'?` is directly connected, ${r.ifn}`:` [${r.ad}/${r.m}] via ${r.nh}, ${r.ifn}`);
+function panel(){const P=$('#p-dev');
+ if(!sel){P.innerHTML=`<h2>Nothing selected</h2><p class="mut">${S.nodes.length} devices, ${S.links.length} links. Tap a device or link to edit it. Open <b>Tasks</b> for commissioning and troubleshooting jobs, or <b>Labs</b> for practice topologies.</p>
+  <h3>Quick start</h3><p class="mut">1. Add a router and two PCs. Use <b>Link</b> and pick the ports.<br>2. Open the <b>CLI</b>: <code>enable</code>, <code>conf t</code>, <code>int g0/0</code>, <code>ip address 192.168.1.1 255.255.255.0</code>, <code>no shutdown</code>.<br>3. On a PC: <code>ip 192.168.1.10/24 192.168.1.1</code>, then <code>ping</code>.</p>`;return}
+ if(sel.k==='l'){const l=L(sel.id);if(!l){sel=null;return panel()}const a=N(l.a),b=N(l.b),fa=IF(a,l.ai),fb=IF(b,l.bi);
+  const cin=(n,f,s)=>n.type==='router'?`<label>${esc(n.name)} ${esc(f.name)} OSPF cost<input type="number" min="1" max="65535" data-k="cost${s}" value="${f.cost??''}" placeholder="auto (${icost(n,{...f,cost:null})})"></label>`:'';
+  P.innerHTML=`<h2>${esc(a.name)} ${esc(l.ai)} ↔ ${esc(b.name)} ${esc(l.bi)}</h2>
+  <p class="mut">Ports ${sLab(spd(fa))} and ${sLab(spd(fb))}, link runs at <b>${sLab(lspeed(l))}</b>. ${linkUp(l)?'Status: up.':'Status: down.'}${fa.shut||fb.shut?' An interface is shut down.':''}</p>
+  <label class="chk"><input type="checkbox" data-k="up" ${l.up?'checked':''}> Cable connected</label>
+  <div class="row">${cin(a,fa,'a')}${cin(b,fb,'b')}</div>
+  <div class="row"><label>Delay ms<input type="number" min="0" max="1000" data-k="delay" value="${l.delay}"></label><label>Loss %<input type="number" min="0" max="100" data-k="loss" value="${l.loss}"></label></div>
+  <button data-act="dell">Delete link</button>`;return}
+ const n=N(sel.id);if(!n){sel=null;return panel()}const R=n.type==='router',SW=n.type==='switch',H=!R&&!SW;
+ let h=`<h2>${esc(n.name)} <span class="mut">${n.type}</span></h2><div class="row"><label>Name<input data-k="name" value="${esc(n.name)}" maxlength="20"></label>${H?'':`<label>CLI style<select data-k="vendor"><option value="cisco"${n.vendor==='cisco'?' selected':''}>Cisco IOS</option><option value="huawei"${n.vendor==='huawei'?' selected':''}>Huawei VRP</option></select></label>`}</div>`;
+ h+=`<button data-act="cons" class="pri">Open CLI</button>`;
+ if(R){h+=`<label class="chk"><input type="checkbox" data-k="ospf" ${n.ospf?'checked':''}> OSPF process 1, area 0</label>`;
+  if(n.ospf)h+=`<p class="mut">${Array.isArray(n.ospfNets)?(n.ospfNets.length?'Networks: '+n.ospfNets.map(x=>`${esc(x.net)} ${esc(x.wild)}`).join(', '):'No network statements yet. Add them in the CLI.'):'Running on all interfaces.'} Reference bandwidth ${n.refbw} Mbps.</p>`}
+ if(!SW){h+=`<h3>Interfaces</h3><div class="ifr hd"><span>Port</span><span>IP address</span><span>Prefix</span><span>State</span></div>`+
+  n.ifaces.map(f=>`<div class="ifr"><b>${esc(f.name)}</b><input data-if="${esc(f.name)}" data-k="ip" value="${esc(f.ip)}" placeholder="—" inputmode="decimal" aria-label="${esc(f.name)} IP"><input data-if="${esc(f.name)}" data-k="pre" type="number" min="0" max="32" value="${f.pre}" aria-label="${esc(f.name)} prefix"><span class="${fUp(f)?'ok':f.link?'bad':'mut'}">${sLab(spd(f))} ${f.shut?'shut':fUp(f)?'up':f.link?'down':'free'}</span></div>`).join('')}
+ else h+=`<h3>Ports</h3><p class="mut">${n.ifaces.map(f=>`${esc(f.name)} ${sLab(spd(f))}: ${fUp(f)?'up':f.link?'down':'free'}`).join(' · ')}</p>
+  <h3>MAC address table</h3><pre class="box">${Object.keys(n.mact).length?Object.entries(n.mact).map(([m,p])=>`${m}  ${esc(p)}`).join('\n'):'Empty. Learned as frames pass.'}</pre><button data-act="clrmac">Clear MAC table</button>`;
+ if(H)h+=`<label>Default gateway<input data-k="gw" value="${esc(n.gw)}" placeholder="192.168.1.1" inputmode="decimal"></label>`;
+ if(R)h+=`<h3>Static routes</h3>`+(n.routes.length?n.routes.map((r,i)=>`<div class="rt"><span>${esc(r.net)}/${r.pre} via ${esc(r.nh)}</span><button data-act="delr" data-i="${i}" aria-label="Remove route">✕</button></div>`).join(''):'<p class="mut">None.</p>')+
+  `<div class="row"><input id="rnet" placeholder="Network/prefix" inputmode="decimal"><input id="rnh" placeholder="Next hop" inputmode="decimal"></div><button data-act="addr">Add static route</button>`;
+ if(!SW)h+=`<h3>Routing table</h3><pre class="box">${esc(rtable(n).map(fmtR).join('\n')||'Empty')}</pre>
+  <div class="row"><input id="qip" placeholder="Destination IP" inputmode="decimal"><button data-act="qping">Ping</button><button data-act="qtr">Trace</button></div>`;
+ h+=`<button data-act="deln">Delete device</button>`;P.innerHTML=h}
+$('#p-dev').addEventListener('change',e=>{const t=e.target,k=t.dataset.k;if(!k||!sel)return;snap();
+ if(sel.k==='l'){const l=L(sel.id);if(k==='up')l.up=t.checked;
+  else if(k==='costa'||k==='costb'){const f=k==='costa'?IF(N(l.a),l.ai):IF(N(l.b),l.bi),v=Math.round(+t.value);f.cost=t.value===''||!v?null:Math.max(1,Math.min(65535,v))}
+  else l[k]=Math.max(0,Math.min(k==='loss'?100:1000,Math.round(+t.value)||0));return refresh()}
+ const n=N(sel.id);
+ if(t.dataset.if){const f=IF(n,t.dataset.if);if(k==='ip'){let v=t.value.trim();if(v.includes('/')){const[a,b]=v.split('/');v=a;const p=parsePre(b);if(p!==null)f.pre=p}
+   if(v&&ipN(v)===null){hist.pop();hint(`"${v}" is not a valid IPv4 address`,1);return panel()}f.ip=v}
+  else{const p=parsePre(t.value);if(p!==null)f.pre=p}
+  n.arp={};return refresh()}
+ if(k==='name'){const v=t.value.trim();if(v)n.name=v.slice(0,20)}
+ else if(k==='vendor'){n.vendor=t.value;delete con.st[n.id]}
+ else if(k==='ospf')n.ospf=t.checked;
+ else if(k==='gw'){const v=t.value.trim();if(v&&ipN(v)===null){hist.pop();hint('Gateway is not a valid IPv4 address',1);return panel()}n.gw=v}
+ refresh()});
+$('#p-dev').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||!sel)return;const a=b.dataset.act;
+ if(a==='dell'){snap();delLink(L(sel.id));sel=null;return refresh()}
+ const n=N(sel.id);if(!n)return;
+ if(a==='deln'){snap();delNode(n);sel=null;return refresh()}
+ if(a==='cons'){con.dev=n.id;tab('con');return $('#cin').focus()}
+ if(a==='clrmac'){n.mact={};return refresh()}
+ if(a==='delr'){snap();n.routes.splice(+b.dataset.i,1);return refresh()}
+ if(a==='addr'){const[net,p]=$('#rnet').value.trim().split('/'),pre=parsePre(p??''),nh=$('#rnh').value.trim();
+  if(ipN(net)===null||pre===null||ipN(nh)===null)return hint('Route needs a network like 10.0.0.0/24 and a next-hop IP',1);
+  snap();n.routes.push({net:nIp(netN(ipN(net),pre)),pre,nh});return refresh()}
+ if(a==='qping'||a==='qtr'){const ip=$('#qip').value.trim();if(ip)run(n,(a==='qping'?'ping ':n.type==='router'?'traceroute ':'tracert ')+ip)}});
+
+/* ---------- CLI engine ---------- */
+const isNet=n=>n.type==='router'||n.type==='switch';
+const cst=n=>con.st[n.id]||=( {mode:isNet(n)?'u':'p',ifn:null});
+const MODEN={u:'user',e:'privileged',c:'configuration',i:'interface',o:'OSPF',a:'OSPF area',p:'host'};
+function prm(n){if(!n)return'>';const s=cst(n),m=s.mode,nm=n.name;if(!isNet(n))return nm+'>';
+ if(n.vendor==='huawei')return{u:`<${nm}>`,e:`<${nm}>`,c:`[${nm}]`,i:`[${nm}-${s.ifn}]`,o:`[${nm}-ospf-1]`,a:`[${nm}-ospf-1-area-0.0.0.0]`}[m];
+ return{u:`${nm}>`,e:`${nm}#`,c:`${nm}(config)#`,i:`${nm}(config-if)#`,o:`${nm}(config-router)#`,a:`${nm}(config-router)#`}[m]}
+const go=(n,m,ifn)=>{const s=cst(n);s.mode=m;if(ifn!==undefined)s.ifn=ifn;upPrompt()};
+const hw=n=>n.vendor==='huawei';
+const pad=(s,w)=>String(s).padEnd(w);
+const norm=s=>s.toLowerCase().replace(/\s/g,'').replace(/^([a-z])[a-z]*/,'$1');
+const findIf=(n,w)=>n.ifaces.find(f=>norm(f.name)===norm(w));
+const CMDS=[],ANY='uecioa';
+const D=(p,m,t,f,h,v)=>CMDS.push({p,tk:p.split(' '),m,t,f,h,v});
+const out=(t,c)=>cprint(t,c);
+const ch=n=>{n.arp={};S.nodes.forEach(x=>x.arp={});refresh()};
+const needR=n=>n.type!=='router'?(out('% Routers only','bad'),false):true;
+
+/* output builders */
+const oRoute=n=>out(`Codes: C connected, S static, O OSPF, * default\n\n${rtable(n).map(fmtR).join('\n')||'Routing table is empty'}`);
+const st=f=>f.shut?'admin down':f.link?(fUp(f)?'up':'down'):'down';
+const oIpBr=n=>isNet(n)&&n.type==='switch'?out(n.ifaces.map(f=>`${pad(f.name,8)}${pad(sLab(spd(f)),6)}${fUp(f)?'up':f.link?'down':'notconnect'}`).join('\n')):
+ out(`${pad('Interface',10)}${pad('IP-Address',19)}${pad('Status',12)}Protocol\n`+n.ifaces.map(f=>`${pad(f.name,10)}${pad(f.ip?f.ip+'/'+f.pre:'unassigned',19)}${pad(st(f),12)}${fUp(f)?'up':'down'}`).join('\n'));
+const oInt=n=>out(`${pad('Interface',10)}${pad('Port',6)}${pad('Speed',7)}${pad('Status',12)}Connected to\n`+n.ifaces.map(f=>{const p=peerOf(n,f),l=f.link&&L(f.link);
+ return`${pad(f.name,10)}${pad(sLab(spd(f)),6)}${pad(l?sLab(lspeed(l)):'-',7)}${pad(f.shut?'admin down':l?(fUp(f)?'up':'down'):'notconnect',12)}${p?p.n.name+' '+p.f:''}`}).join('\n'));
+const oNei=n=>{const r=n.ifaces.filter(f=>f.link&&linkUp(L(f.link))).map(f=>{const p=peerOf(n,f);return`${pad(f.name,10)}${pad(p.n.name,10)}${pad(p.f,10)}${sLab(lspeed(L(f.link)))}`});
+ out(r.length?`${pad('Local',10)}${pad('Device',10)}${pad('Port',10)}Speed\n`+r.join('\n'):'No neighbors')};
+const oArp=n=>{const e=Object.entries(n.arp);out(e.length?`${pad('IP',17)}${pad('MAC',19)}Interface\n`+e.map(([ip,v])=>`${pad(ip,17)}${pad(v.mac,19)}${v.ifn}`).join('\n'):'ARP table is empty')};
+const oMac=n=>{if(n.type!=='switch')return out('% Only switches keep a MAC table','bad');const e=Object.entries(n.mact);out(e.length?e.map(([m,p])=>`${pad(m,19)}${p}`).join('\n'):'MAC table is empty')};
+const oNbr=n=>{if(!n.ospf)return out('% OSPF is not running','bad');const e=ospfG().E.get(n.id)||[];out(e.length?`${pad('Neighbor',10)}${pad('Address',16)}${pad('Interface',11)}State\n`+e.map(x=>`${pad(x.peer,10)}${pad(x.nh,16)}${pad(x.ifn,11)}FULL`).join('\n'):'No OSPF neighbors')};
+const oOif=n=>{if(!n.ospf)return out('% OSPF is not running','bad');const G=ospfG(),r=n.ifaces.filter(f=>ospfOn(n,f));
+ out(`Reference bandwidth ${n.refbw} Mbps\n${pad('Interface',10)}${pad('IP',19)}${pad('Cost',7)}${pad('State',7)}Nbrs\n`+(r.map(f=>`${pad(f.name,10)}${pad(f.ip+'/'+f.pre,19)}${pad(icost(n,f)+(f.cost!=null?'*':''),7)}${pad(fUp(f)?'up':'down',7)}${(G.E.get(n.id)||[]).filter(e=>e.ifn===f.name).length}`).join('\n')||'No interfaces in OSPF')+'\n* = cost set by hand')};
+function oRun(n){const H=hw(n),R=n.type==='router';let c=H?`sysname ${n.name}\n#\n`:`hostname ${n.name}\n!\n`;
+ n.ifaces.forEach(f=>{c+=`interface ${f.name}\n`;if(R)c+=f.ip?` ip address ${f.ip} ${H?f.pre:nIp(mask(f.pre))}\n`:(H?'':' no ip address\n');
+  if(f.cost!=null)c+=H?` ospf cost ${f.cost}\n`:` ip ospf cost ${f.cost}\n`;if(f.shut)c+=' shutdown\n';c+=H?'#\n':'!\n'});
+ if(R&&n.ospf){const nets=Array.isArray(n.ospfNets)?n.ospfNets:[{net:'0.0.0.0',wild:'255.255.255.255'}];
+  c+=H?`ospf 1\n${n.refbw!==100?` bandwidth-reference ${n.refbw}\n`:''} area 0.0.0.0\n${nets.map(x=>`  network ${x.net} ${x.wild}`).join('\n')}\n#\n`:`router ospf 1\n${n.refbw!==100?` auto-cost reference-bandwidth ${n.refbw}\n`:''}${nets.map(x=>` network ${x.net} ${x.wild} area 0`).join('\n')}\n!\n`}
+ if(R)n.routes.forEach(r=>c+=H?`ip route-static ${r.net} ${r.pre} ${r.nh}\n`:`ip route ${r.net} ${nIp(mask(r.pre))} ${r.nh}\n`);
+ out(c+(H?'return':'end'))}
+const oPc=n=>{const f=n.ifaces[0];out(`${n.name}\n  IPv4 address . . : ${f.ip||'not set'}\n  Subnet mask . . . : ${f.ip?nIp(mask(f.pre)):'-'}\n  Default gateway . : ${n.gw||'not set'}\n  MAC address . . . : ${f.mac}\n  Link . . . . . . : ${fUp(f)?'up '+sLab(lspeed(L(f.link))):'down'}`)};
+async function doPing(n,ip){if(busy)return out('% Busy, wait for the current packet','warn');(await ping(n,ip)).forEach(([t,c])=>out(t,c))}
+async function doTrace(n,ip){if(busy)return out('% Busy, wait for the current packet','warn');(await trace(n,ip)).forEach(([t,c])=>out(t,c))}
+
+/* show / display: any mode on routers and switches */
+D('show ip route',ANY,'r',oRoute,'Routing table','c');D('display ip routing-table',ANY,'r',oRoute,'Routing table','h');
+D('show ip interface brief',ANY,'rs',oIpBr,'Interface IPs and status','c');D('display ip interface brief',ANY,'rs',oIpBr,'Interface IPs and status','h');
+D('show interfaces',ANY,'rs',oInt,'Port speed, status and far end','c');D('display interface brief',ANY,'rs',oInt,'Port speed, status and far end','h');
+D('show cdp neighbors',ANY,'rs',oNei,'Directly connected devices','c');D('show lldp neighbors',ANY,'rs',oNei,'Directly connected devices','c');D('display lldp neighbor brief',ANY,'rs',oNei,'Directly connected devices','h');
+D('show arp',ANY,'r',oArp,'ARP cache','c');D('display arp',ANY,'r',oArp,'ARP cache','h');
+D('show mac address-table',ANY,'s',oMac,'MAC table','c');D('display mac-address',ANY,'s',oMac,'MAC table','h');
+D('show ip ospf neighbor',ANY,'r',oNbr,'OSPF neighbors','c');D('display ospf peer',ANY,'r',oNbr,'OSPF neighbors','h');D('display ospf peer brief',ANY,'r',oNbr,'OSPF neighbors','h');
+D('show ip ospf interface',ANY,'r',oOif,'OSPF interfaces and costs','c');D('display ospf interface',ANY,'r',oOif,'OSPF interfaces and costs','h');
+D('show running-config',ANY,'rs',oRun,'Current configuration','c');D('display current-configuration',ANY,'rs',oRun,'Current configuration','h');
+D('ping <ip>',ANY,'r',(n,a)=>doPing(n,a[0]),'Send 4 ICMP echoes');
+D('traceroute <ip>',ANY,'r',(n,a)=>doTrace(n,a[0]),'Trace the path','c');D('tracert <ip>',ANY,'r',(n,a)=>doTrace(n,a[0]),'Trace the path','h');
+D('clear arp',ANY,'r',n=>{n.arp={};out('ARP cache cleared','ok')},'Clear ARP cache','c');D('reset arp',ANY,'r',n=>{n.arp={};out('ARP cache cleared','ok')},'Clear ARP cache','h');
+/* modes */
+D('enable','u','rs',n=>go(n,'e'),'Privileged mode','c');D('disable','e','rs',n=>go(n,'u'),'Back to user mode','c');
+D('configure terminal','e','rs',n=>go(n,'c'),'Configuration mode','c');
+D('system-view','ue','rs',n=>go(n,'c'),'System view','h');
+const exitM=n=>{const m=cst(n).mode;go(n,{a:'o',o:'c',i:'c',c:hw(n)?'u':'e',e:'u',u:'u'}[m])};
+D('exit','ecioa','rs',exitM,'Leave this mode','c');D('quit','ecioa','rs',exitM,'Leave this mode','h');
+D('end','cioa','rs',n=>go(n,hw(n)?'u':'e'),'Back to privileged mode','c');D('return','cioa','rs',n=>go(n,'u'),'Back to user view','h');
+/* config */
+const setName=(n,a)=>{snap();n.name=a[0].slice(0,20);refresh();upPrompt()};
+D('hostname <w>','c','rs',setName,'Set device name','c');D('sysname <w>','c','rs',setName,'Set device name','h');
+D('interface <if>','ci','rs',(n,a)=>go(n,'i',findIf(n,a[0]).name),'Configure a port');
+D('router ospf <n>','co','r',n=>{snap();n.ospf=true;go(n,'o');ch(n)},'Start OSPF, enter router mode','c');
+const huOspf=n=>{snap();n.ospf=true;go(n,'o');ch(n)};
+D('ospf <n>','co','r',huOspf,'Start OSPF','h');D('ospf','c','r',huOspf,'Start OSPF','h');
+const noOspf=n=>{snap();n.ospf=false;ch(n);out('OSPF removed','warn')};
+D('no router ospf <n>','c','r',noOspf,'Remove OSPF','c');D('undo ospf <n>','c','r',noOspf,'Remove OSPF','h');
+const addRt=(n,a)=>{const pre=parsePre(a[1]),net=nIp(netN(ipN(a[0]),pre));if(n.routes.some(r=>r.net===net&&r.pre===pre&&r.nh===a[2]))return out('% Route already exists','warn');snap();n.routes.push({net,pre,nh:a[2]});ch(n)};
+const delRt=(n,a)=>{const pre=parsePre(a[1]),net=nIp(netN(ipN(a[0]),pre)),i=n.routes.findIndex(r=>r.net===net&&r.pre===pre&&r.nh===a[2]);if(i<0)return out('% Route not found','bad');snap();n.routes.splice(i,1);ch(n)};
+D('ip route <ip> <mask> <ip>','c','r',addRt,'Static route','c');D('no ip route <ip> <mask> <ip>','c','r',delRt,'Remove static route','c');
+D('ip route-static <ip> <mask> <ip>','c','r',addRt,'Static route','h');D('undo ip route-static <ip> <mask> <ip>','c','r',delRt,'Remove static route','h');
+/* interface */
+const cf=n=>IF(n,cst(n).ifn);
+D('ip address <ip> <mask>','i','r',(n,a)=>{const f=cf(n),pre=parsePre(a[1]),ip=ipN(a[0]);if(pre<31&&(ip===netN(ip,pre)||ip===(netN(ip,pre)|~mask(pre))>>>0))return out('% Bad address: that is the network or broadcast address','bad');
+ const dup=S.nodes.flatMap(x=>x.ifaces.map(g=>({x,g}))).find(o=>o.g!==f&&o.x===n&&o.g.ip&&netN(ipN(o.g.ip),o.g.pre)===netN(ip,pre));if(dup)return out(`% ${nIp(netN(ip,pre))}/${pre} overlaps with ${dup.g.name}`,'bad');
+ snap();f.ip=a[0];f.pre=pre;ch(n)},'Set port IP');
+D('no ip address','i','r',n=>{snap();cf(n).ip='';ch(n)},'Remove IP','c');D('undo ip address','i','r',n=>{snap();cf(n).ip='';ch(n)},'Remove IP','h');
+D('shutdown','i','rs',n=>{snap();cf(n).shut=true;ch(n);out(hw(n)?`Interface ${cf(n).name} is administratively DOWN`:`%LINK-5-CHANGED: Interface ${cf(n).name}, changed state to administratively down`,'warn')},'Disable port');
+const noShut=n=>{snap();const f=cf(n);f.shut=false;ch(n);out(hw(n)?`Interface ${f.name} is ${fUp(f)?'UP':'DOWN (no cable or far end down)'}`:`%LINK-3-UPDOWN: Interface ${f.name}, changed state to ${fUp(f)?'up':'down (no cable or far end down)'}`,fUp(f)?'ok':'warn')};
+D('no shutdown','i','rs',noShut,'Enable port','c');D('undo shutdown','i','rs',noShut,'Enable port','h');
+const setCost=(n,a)=>{const v=+a[0];if(v<1||v>65535)return out('% Cost must be 1-65535','bad');snap();cf(n).cost=v;ch(n)};
+const noCost=n=>{snap();cf(n).cost=null;ch(n)};
+D('ip ospf cost <n>','i','r',setCost,'Set OSPF cost by hand','c');D('no ip ospf cost','i','r',noCost,'Back to automatic cost','c');
+D('ospf cost <n>','i','r',setCost,'Set OSPF cost by hand','h');D('undo ospf cost','i','r',noCost,'Back to automatic cost','h');
+/* ospf */
+const addNet=(n,a)=>{const w=ipN(a[1]);if(!/^0*1*$/.test(w.toString(2).padStart(32,'0')))return out('% That is a mask, not a wildcard. Use 0.0.0.255 for a /24','bad');
+ if(!Array.isArray(n.ospfNets))n.ospfNets=[];const net=nIp((ipN(a[0])&~w)>>>0);if(n.ospfNets.some(x=>x.net===net&&x.wild===a[1]))return;snap();n.ospfNets.push({net,wild:a[1]});ch(n)};
+const delNet=(n,a)=>{if(!Array.isArray(n.ospfNets))return out('% Not found','bad');const w=ipN(a[1]),net=nIp((ipN(a[0])&~w)>>>0),i=n.ospfNets.findIndex(x=>x.net===net&&x.wild===a[1]);if(i<0)return out('% Not found','bad');snap();n.ospfNets.splice(i,1);ch(n)};
+D('network <ip> <ip> area <n>','o','r',addNet,'Advertise matching interfaces','c');D('no network <ip> <ip> area <n>','o','r',delNet,'Stop advertising','c');
+D('area <n>','o','r',n=>go(n,'a'),'Enter area view','h');
+D('network <ip> <ip>','a','r',addNet,'Advertise matching interfaces','h');D('undo network <ip> <ip>','a','r',delNet,'Stop advertising','h');
+const setRef=(n,a)=>{const v=+a[0];if(v<1||v>4294967)return out('% Out of range','bad');snap();n.refbw=v;ch(n);out(hw(n)?`Info: reference bandwidth is ${v} Mbps`:`% OSPF: Reference bandwidth is changed. Please ensure reference bandwidth is consistent across all routers.`,'warn')};
+D('auto-cost reference-bandwidth <n>','o','r',setRef,'Mbps that equals cost 1','c');D('bandwidth-reference <n>','o','r',setRef,'Mbps that equals cost 1','h');
+/* hosts */
+const pcIp=(n,ip,pre,gw)=>{snap();const f=n.ifaces[0];f.ip=ip;f.pre=pre;if(gw!==undefined)n.gw=gw;ch(n);oPc(n)};
+D('ip <ipm> <ip>','p','h',(n,a)=>{const[i,p]=a[0].split('/');pcIp(n,i,parsePre(p),a[1])},'Set IP/prefix and gateway');
+D('ip <ipm>','p','h',(n,a)=>{const[i,p]=a[0].split('/');pcIp(n,i,parsePre(p))},'Set IP/prefix');
+D('ip <ip> <mask> <ip>','p','h',(n,a)=>pcIp(n,a[0],parsePre(a[1]),a[2]),'Set IP, mask and gateway');
+D('ip <ip> <mask>','p','h',(n,a)=>pcIp(n,a[0],parsePre(a[1])),'Set IP and mask');
+D('ipconfig','p','h',oPc,'Show IP settings');D('show ip','p','h',oPc,'Show IP settings');
+D('ping <ip>','p','h',(n,a)=>doPing(n,a[0]),'Send 4 ICMP echoes');
+D('tracert <ip>','p','h',(n,a)=>doTrace(n,a[0]),'Trace the path');D('trace <ip>','p','h',(n,a)=>doTrace(n,a[0]),'Trace the path');
+D('arp','p','h',oArp,'ARP cache');D('arp -a','p','h',oArp,'ARP cache');D('clear arp','p','h',n=>{n.arp={};out('ARP cache cleared','ok')},'Clear ARP cache');
+
+function prep(line){return line.trim().replace(/\b(g|gi|gig|gigabitethernet|fa|fastethernet|te|ten|tengigabitethernet|eth|e)\s+(\d+(\/\d+)?)/ig,'$1$2').split(/\s+/).filter(Boolean)}
+function tm(t,w,n){if(t[0]!=='<')return t.startsWith(w.toLowerCase());
+ switch(t){case'<ip>':return ipN(w)!==null;case'<mask>':return parsePre(w)!==null;case'<n>':return/^\d+$/.test(w);case'<w>':return/^[\w.-]{1,20}$/.test(w);
+  case'<if>':return!!findIf(n,w);case'<ipm>':{const[a,b]=w.split('/');return ipN(a)!==null&&b!==undefined&&parsePre(b)!==null}}return false}
+const tyOf=n=>n.type==='router'?'r':n.type==='switch'?'s':'h';
+function avail(n){const m=cst(n).mode,t=tyOf(n);return CMDS.filter(c=>c.m.includes(m)&&c.t.includes(t))}
+function parse(n,line){let w=prep(line);if(w[0]==='do'&&w.length>1)w=w.slice(1);
+ const av=avail(n);
+ for(const c of av)if(c.tk.length===w.length&&c.tk.every((t,i)=>tm(t,w[i],n)))return{c,a:w.filter((_,i)=>c.tk[i][0]==='<')};
+ if(av.some(c=>c.tk.length===w.length&&c.tk.every((t,i)=>t[0]==='<'||t.startsWith(w[i].toLowerCase()))))return{err:'% Invalid value. Check the address, mask or interface name'};
+ if(av.some(c=>w.length<c.tk.length&&w.every((x,i)=>tm(c.tk[i],x,n))))return{err:'% Incomplete command. Add ? to see what comes next'};
+ const t=tyOf(n),o=CMDS.find(c=>c.t.includes(t)&&c.tk.length===w.length&&c.tk.every((k,i)=>tm(k,w[i],n)));
+ if(o){const m=MODEN[cst(n).mode],need=o.m;let how='';
+  if(need.includes('c'))how=hw(n)?"Type 'system-view' first.":"Type 'enable' then 'configure terminal' first.";
+  else if(need==='i')how="Enter an interface first, e.g. 'interface g0/0'.";
+  else if(need==='o')how=hw(n)?"Type 'ospf 1' first.":"Type 'router ospf 1' first.";
+  else if(need==='a')how="Type 'area 0' first.";else if(need==='e')how='cioa'.includes(cst(n).mode)?"You are already in configuration mode. Type 'end' to leave it.":"Type 'enable' first.";
+  return{err:`% Not available in ${m} mode. ${how}`}}
+ return{err:hw(n)?"Error: Unrecognized command. Type ? for help":"% Invalid input detected. Type ? for help"}}
+function help(n,pre){const w=prep(pre),v=hw(n)?'h':'c',lst=avail(n).filter(c=>(!c.v||c.v===v)&&w.length<=c.tk.length&&w.every((x,i)=>tm(c.tk[i],x,n)));
+ if(!lst.length)return out('% No matching commands','bad');
+ out(`${MODEN[cst(n).mode]} mode commands${w.length?` starting "${w.join(' ')}"`:''}:\n`+[...new Map(lst.map(c=>[c.p,c])).values()].map(c=>`  ${pad(c.p,34)}${c.h||''}`).join('\n'))}
+function complete(){const n=N(con.dev);if(!n)return;const v=$('#cin').value,w=prep(v);if(!w.length||/\s$/.test(v))return;
+ const last=w.length-1,c=new Set();avail(n).forEach(d=>{if(d.tk.length>last&&w.slice(0,last).every((x,i)=>tm(d.tk[i],x,n))&&d.tk[last][0]!=='<'&&d.tk[last].startsWith(w[last].toLowerCase()))c.add(d.tk[last])});
+ if(c.size===1){w[last]=[...c][0];$('#cin').value=w.join(' ')+' '}else if(c.size>1)out([...c].join('  '),'mut');$('#cin').focus()}
+
+/* ---------- console UI ---------- */
+function fillDev(){const s=$('#cdev');if(!N(con.dev))con.dev=(S.nodes.find(n=>n.type!=='switch')||S.nodes[0]||{}).id||null;
+ s.innerHTML=S.nodes.length?S.nodes.map(n=>`<option value="${n.id}"${n.id===con.dev?' selected':''}>${esc(n.name)} (${n.type}${isNet(n)?', '+(n.vendor==='huawei'?'Huawei':'Cisco'):''})</option>`).join(''):'<option>No devices</option>';upPrompt()}
+$('#cdev').onchange=e=>{con.dev=e.target.value;upPrompt();out(`--- connected to ${N(con.dev).name} ---`,'mut')};
+function upPrompt(){$('#cpr').textContent=prm(N(con.dev))}
+function cprint(t,c){const o=$('#cout'),d=document.createElement('div');d.textContent=t;if(c)d.className=c;o.append(d);o.scrollTop=o.scrollHeight;while(o.childNodes.length>800)o.firstChild.remove()}
+async function run(n,line){con.dev=n.id;tab('con');fillDev();await exec(line)}
+async function exec(raw){const n=N(con.dev),line=raw.trim();cprint(`${prm(n)} ${line}`,'cmd');if(!n)return cprint('Add a device first.','bad');if(!line)return;
+ if(line.endsWith('?'))return help(n,line.slice(0,-1));
+ if(/^help$/i.test(line))return help(n,'');
+ const r=parse(n,line);if(r.err)return out(r.err,'bad');await r.c.f(n,r.a)}
+const chist=[];let ci=0;
+$('#cform').onsubmit=async e=>{e.preventDefault();const v=$('#cin').value;$('#cin').value='';if(v.trim()){chist.push(v);ci=chist.length}await exec(v)};
+$('#cin').addEventListener('keydown',e=>{if(e.key==='ArrowUp'&&ci>0){e.preventDefault();$('#cin').value=chist[--ci]}if(e.key==='ArrowDown'){e.preventDefault();ci=Math.min(chist.length,ci+1);$('#cin').value=chist[ci]||''}
+ if(e.key==='Tab'){e.preventDefault();complete()}if(e.key==='?'){e.preventDefault();const v=$('#cin').value;cprint(`${prm(N(con.dev))} ${v}?`,'cmd');N(con.dev)&&help(N(con.dev),v)}});
+$('#qm').onclick=()=>{const v=$('#cin').value;cprint(`${prm(N(con.dev))} ${v}?`,'cmd');if(N(con.dev))help(N(con.dev),v);$('#cin').focus()};
+$('#tabk').onclick=complete;
+
+/* ---------- capture ---------- */
+function addCap(ev){CAP.push(...ev);if(CAP.length>500)CAP=CAP.slice(-500);drawCap()}
+function drawCap(){const f=$('#cflt').value,l=CAP.filter(e=>!f||e.cls===f||(f==='bad'&&e.cls==='warn'));
+ if(!CAP.length)return;$('#clist').innerHTML=l.slice(-250).map(e=>`<div class="ev ${e.cls}"><b>#${e.k} ${esc(e.n)}</b> ${esc(e.text)}${e.d?`<small>${esc(e.d)}</small>`:''}</div>`).join('')||'<p class="mut">No events match.</p>'}
+$('#cflt').onchange=drawCap;$('#cclr').onclick=()=>{CAP=[];$('#clist').innerHTML='<p class="mut">Cleared.</p>'};
+
+/* ---------- topology builders ---------- */
+function blank(){S={nodes:[],links:[],seq:1};sel=null;pend=null;CAP=[];con={dev:null,st:{}}}
+const ip=(n,f,a,p)=>{const i=IF(n,f);i.ip=a;i.pre=p};
+const LABS={
+ A(){const R1=mkNode('router',220,200,'R1'),R2=mkNode('router',500,90,'R2'),R3=mkNode('router',780,200,'R3'),SW=mkNode('switch',220,390,'SW1'),P1=mkNode('pc',110,540,'PC1'),P2=mkNode('pc',330,540,'PC2'),SV=mkNode('server',780,420,'SRV1');
+  mkLink(R1,'G0/0',R2,'G0/0');ip(R1,'G0/0','10.0.12.1',30);ip(R2,'G0/0','10.0.12.2',30);
+  mkLink(R2,'G0/1',R3,'G0/0');ip(R2,'G0/1','10.0.23.1',30);ip(R3,'G0/0','10.0.23.2',30);
+  mkLink(R1,'G0/1',R3,'G0/1');ip(R1,'G0/1','10.0.13.1',30);ip(R3,'G0/1','10.0.13.2',30);
+  mkLink(R1,'G0/2',SW,'G0/1');ip(R1,'G0/2','192.168.1.1',24);
+  mkLink(SW,'Fa0/1',P1,'eth0');ip(P1,'eth0','192.168.1.10',24);P1.gw='192.168.1.1';
+  mkLink(SW,'Fa0/2',P2,'eth0');ip(P2,'eth0','192.168.1.11',24);P2.gw='192.168.1.1';
+  mkLink(R3,'G0/2',SV,'eth0');ip(R3,'G0/2','172.16.0.1',24);ip(SV,'eth0','172.16.0.10',24);SV.gw='172.16.0.1';return P1},
+ B(){const P1=mkNode('pc',110,320,'PC1'),R1=mkNode('router',360,320,'R1'),R2=mkNode('router',640,320,'R2'),P2=mkNode('pc',890,320,'PC2');R1.ospf=R2.ospf=false;
+  mkLink(P1,'eth0',R1,'G0/0');ip(P1,'eth0','192.168.10.10',24);P1.gw='192.168.10.1';ip(R1,'G0/0','192.168.10.1',24);
+  mkLink(R1,'G0/1',R2,'G0/1');ip(R1,'G0/1','10.1.1.1',30);ip(R2,'G0/1','10.1.1.2',30);
+  mkLink(R2,'G0/0',P2,'eth0');ip(R2,'G0/0','192.168.20.1',24);ip(P2,'eth0','192.168.20.10',24);P2.gw='192.168.20.1';
+  R1.routes.push({net:'192.168.20.0',pre:24,nh:'10.1.1.2'});return P1},
+ C(tenG){const R1=mkNode('router',260,170,'R1'),R2=mkNode('router',740,170,'R2'),R3=mkNode('router',740,450,'R3'),R4=mkNode('router',260,450,'R4'),P=mkNode('pc',90,80,'PC1'),SV=mkNode('server',910,560,'SRV1');
+  const t=tenG?'Te0/':'G0/';
+  [[R1,t+'0',R2,t+'0','10.0.12'],[R2,t+'1',R3,t+'0','10.0.23'],[R3,'G0/1',R4,'G0/1','10.0.34'],[R4,'G0/0',R1,'G0/1','10.0.14']].forEach(([a,ai,b,bi,n])=>{mkLink(a,ai,b,bi);ip(a,ai,n+'.1',30);ip(b,bi,n+'.2',30)});
+  mkLink(R1,'G0/2',P,'eth0');ip(R1,'G0/2','192.168.1.1',24);ip(P,'eth0','192.168.1.10',24);P.gw='192.168.1.1';
+  mkLink(R3,'G0/2',SV,'eth0');ip(R3,'G0/2','172.16.0.1',24);ip(SV,'eth0','172.16.0.10',24);SV.gw='172.16.0.1';return P}};
+const LMSG={A:'Loaded. From PC1 try: tracert 172.16.0.10, then unplug the R1–R3 link.',B:'Loaded. Ping 192.168.20.10 from PC1 and find out why it fails.',C:'Loaded. Two equal paths: set an ip ospf cost on R1 and tracert from PC1.'};
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{snap();blank();setActive(null);const p=LABS[b.dataset.s]();con.dev=p.id;refresh();fit();$('#labmsg').textContent=LMSG[b.dataset.s];
+ $('#cout').textContent='';out(LMSG[b.dataset.s],'ok');tab('con')});
+
+/* ---------- tasks ---------- */
+const nb=s=>byName(s);
+function reach(a,dst){const n=nb(a);if(!n)return false;CHK=true;try{const sip=srcIp(n,dst);if(!sip)return false;const r=fwd(n,sip,dst,64,[],'');if(!r.ok)return false;return fwd(r.at,dst,sip,64,[],'').ok}finally{CHK=false}}
+function path(a,dst){const n=nb(a);if(!n)return null;CHK=true;try{const sip=srcIp(n,dst);if(!sip)return null;const r=fwd(n,sip,dst,64,[],'');return r.ok?r.hops:null}finally{CHK=false}}
+const via=(a,dst,r)=>{const h=path(a,dst);return!!h&&h.some(x=>N(x.to)?.name===r)};
+const linkBt=(a,b)=>S.links.find(l=>{const x=N(l.a)?.name,y=N(l.b)?.name;return(x===a&&y===b)||(x===b&&y===a)});
+function withDown(a,b,fn){const l=linkBt(a,b);if(!l)return false;const u=l.up;l.up=false;try{return fn()}finally{l.up=u}}
+const hasIp=(d,f,a,p)=>{const n=nb(d),x=n&&IF(n,f);return!!x&&x.ip===a&&x.pre===p&&fUp(x)};
+const pcOk=(d,a,p,g)=>{const n=nb(d);return!!n&&n.ifaces[0].ip===a&&n.ifaces[0].pre===p&&n.gw===g};
+const nbr=(a,b)=>{const n=nb(a);return!!n&&(ospfG().E.get(n.id)||[]).some(e=>e.peer===b)};
+const ospfRt=(a,dst)=>{const n=nb(a);if(!n)return false;const r=best(rtable(n),ipN(dst));return!!r&&r.c==='O'};
+const routers=()=>S.nodes.filter(n=>n.type==='router');
+const blankR=n=>{n.ospf=false;n.ospfNets=[]};
+const TASKS=[
+ {id:'c1',k:'Commissioning',lv:'Basic',t:'Branch turn-up with static routes',dev:'BR1',
+  b:'The new branch router BR1 is racked and cabled. Configure it, connect the branch PC, and make the branch reach the data center server SRV1. Use static routes only.',
+  build(){const R1=mkNode('router',250,200,'R1'),SV=mkNode('server',90,380,'SRV1'),BR=mkNode('router',600,200,'BR1'),SW=mkNode('switch',600,400,'SW1'),P=mkNode('pc',800,520,'PC1');
+   R1.ospf=false;blankR(BR);mkLink(R1,'G0/0',SV,'eth0');ip(R1,'G0/0','172.16.0.1',24);ip(SV,'eth0','172.16.0.10',24);SV.gw='172.16.0.1';
+   mkLink(R1,'G0/1',BR,'G0/0');ip(R1,'G0/1','10.0.50.1',30);mkLink(BR,'G0/1',SW,'G0/1');mkLink(SW,'Fa0/1',P,'eth0');return BR},
+  o:[['BR1 G0/0 is 10.0.50.2/30 and up',()=>hasIp('BR1','G0/0','10.0.50.2',30)],['BR1 G0/1 is 192.168.50.1/24 and up',()=>hasIp('BR1','G0/1','192.168.50.1',24)],
+   ['PC1 is 192.168.50.10/24, gateway 192.168.50.1',()=>pcOk('PC1','192.168.50.10',24,'192.168.50.1')],
+   ['BR1 has a default route to 10.0.50.1',()=>(nb('BR1')?.routes||[]).some(r=>r.pre===0&&r.nh==='10.0.50.1')],
+   ['R1 has a route back to 192.168.50.0/24',()=>{const n=nb('R1'),r=n&&best(rtable(n),ipN('192.168.50.10'));return!!r&&r.c==='S'}],
+   ['PC1 reaches SRV1 172.16.0.10',()=>reach('PC1','172.16.0.10')]],
+  h:['BR1: enable → conf t → int g0/0 → ip address 10.0.50.2 255.255.255.252 → no shutdown. Do the same for G0/1.','BR1: ip route 0.0.0.0 0.0.0.0 10.0.50.1','R1: ip route 192.168.50.0 255.255.255.0 10.0.50.2','PC1: ip 192.168.50.10/24 192.168.50.1']},
+ {id:'c2',k:'Commissioning',lv:'Medium',t:'New site into OSPF area 0',dev:'SITE4',
+  b:'SITE4 is cabled to R2. Address it, bring it into OSPF area 0 with network statements, and connect both site PCs (192.168.40.10 and .11). No static routes allowed.',
+  build(){LABS.A();const R2=nb('R2'),S4=mkNode('router',500,-90,'SITE4'),SW=mkNode('switch',780,-90,'SW4'),A=mkNode('pc',930,-200,'PC41'),B=mkNode('pc',930,20,'PC42');
+   blankR(S4);mkLink(R2,'G0/2',S4,'G0/0');ip(R2,'G0/2','10.0.24.1',30);mkLink(S4,'G0/1',SW,'G0/1');mkLink(SW,'Fa0/1',A,'eth0');mkLink(SW,'Fa0/2',B,'eth0');return S4},
+  o:[['SITE4 G0/0 is 10.0.24.2/30',()=>hasIp('SITE4','G0/0','10.0.24.2',30)],['SITE4 G0/1 is 192.168.40.1/24',()=>hasIp('SITE4','G0/1','192.168.40.1',24)],
+   ['PC41 and PC42 addressed, gateway .1',()=>pcOk('PC41','192.168.40.10',24,'192.168.40.1')&&pcOk('PC42','192.168.40.11',24,'192.168.40.1')],
+   ['SITE4 is OSPF neighbor of R2',()=>nbr('SITE4','R2')],['R1 learns 192.168.40.0/24 by OSPF',()=>ospfRt('R1','192.168.40.10')],
+   ['Both PCs reach SRV1',()=>reach('PC41','172.16.0.10')&&reach('PC42','172.16.0.10')],['SITE4 has no static routes',()=>!(nb('SITE4')?.routes.length)]],
+  h:['Address both ports first and check with show ip interface brief.','Cisco: router ospf 1 → network 10.0.24.0 0.0.0.3 area 0 → network 192.168.40.0 0.0.0.255 area 0','Huawei: ospf 1 → area 0 → network 10.0.24.0 0.0.0.3 → network 192.168.40.0 0.0.0.255','Verify with show ip ospf neighbor.']},
+ {id:'c3',k:'Commissioning',lv:'Advanced',t:'Dual-homed site, 10GE primary',dev:'SITE',
+  b:'SITE connects to R1 over 10GE and to R2 over 1GE. OSPF is up, but traffic to SRV1 uses the 1GE link. Design rule: 10GE path via R1 is primary in both directions, 1GE is backup. Fix it properly, without hand-set costs.',
+  build(){const R1=mkNode('router',300,160,'R1'),R2=mkNode('router',700,160,'R2'),SI=mkNode('router',500,400,'SITE'),P=mkNode('pc',500,570,'PC1'),SV=mkNode('server',900,160,'SRV1');
+   mkLink(R1,'Te0/0',R2,'Te0/0');ip(R1,'Te0/0','10.0.12.1',30);ip(R2,'Te0/0','10.0.12.2',30);
+   mkLink(SI,'Te0/0',R1,'Te0/1');ip(SI,'Te0/0','10.0.31.2',30);ip(R1,'Te0/1','10.0.31.1',30);
+   mkLink(SI,'G0/0',R2,'G0/0');ip(SI,'G0/0','10.0.32.2',30);ip(R2,'G0/0','10.0.32.1',30);
+   mkLink(SI,'G0/1',P,'eth0');ip(SI,'G0/1','192.168.30.1',24);ip(P,'eth0','192.168.30.10',24);P.gw='192.168.30.1';
+   mkLink(R2,'G0/1',SV,'eth0');ip(R2,'G0/1','172.16.0.1',24);ip(SV,'eth0','172.16.0.10',24);SV.gw='172.16.0.1';return SI},
+  o:[['Same reference bandwidth (10000) on every router',()=>routers().every(n=>n.refbw===10000)],['PC1 → SRV1 goes through R1',()=>via('PC1','172.16.0.10','R1')],
+   ['SRV1 → PC1 goes through R1',()=>via('SRV1','192.168.30.10','R1')],['If SITE–R1 fails, PC1 still reaches SRV1',()=>withDown('SITE','R1',()=>reach('PC1','172.16.0.10'))],
+   ['No hand-set OSPF costs',()=>routers().every(n=>n.ifaces.every(f=>f.cost==null))]],
+  h:['Run show ip ospf interface on SITE. Why do 1GE and 10GE have the same cost?','The default reference bandwidth is 100 Mbps, so every port faster than 100M costs 1.','Cisco: router ospf 1 → auto-cost reference-bandwidth 10000. Huawei: ospf 1 → bandwidth-reference 10000.','Do it on all three routers, or the return path stays wrong.']},
+ {id:'t1',k:'Troubleshooting',lv:'Basic',t:'PC1 has no network',dev:'PC1',
+  b:'The user on PC1 reports no network at all. PC2 on the same switch works fine.',
+  build(){const p=LABS.A();nb('PC1').gw='192.168.1.254';return p},
+  o:[['PC1 reaches its gateway 192.168.1.1',()=>reach('PC1','192.168.1.1')],['PC1 reaches SRV1',()=>reach('PC1','172.16.0.10')]],
+  h:['Compare ipconfig on PC1 and PC2.','Fix: ip 192.168.1.10/24 192.168.1.1']},
+ {id:'t2',k:'Troubleshooting',lv:'Basic',t:'Server unreachable from everywhere',dev:'R3',
+  b:'Monitoring shows SRV1 down from every site. The server team says the server is up.',
+  build(){LABS.A();IF(nb('R3'),'G0/2').shut=true;return nb('R3')},
+  o:[['PC1 reaches SRV1',()=>reach('PC1','172.16.0.10')],['PC2 reaches SRV1',()=>reach('PC2','172.16.0.10')]],
+  h:['On R3: show ip interface brief. Look at the Status column.','int g0/2 → no shutdown']},
+ {id:'t3',k:'Troubleshooting',lv:'Medium',t:'OSPF neighbor lost, no redundancy',dev:'R2',
+  b:'Traffic still flows, but R2 lost its OSPF neighbor R3 after a change last night. If R1–R3 fails now, the server is cut off.',
+  build(){LABS.A();IF(nb('R3'),'G0/0').pre=24;return nb('R2')},
+  o:[['R2 and R3 are OSPF neighbors',()=>nbr('R2','R3')],['If R1–R3 fails, PC1 still reaches SRV1',()=>withDown('R1','R3',()=>reach('PC1','172.16.0.10'))]],
+  h:['show ip ospf neighbor on R2 and R3.','Compare show ip interface brief on both ends of the R2–R3 link. Neighbors must share the same subnet and mask.','R3: int g0/0 → ip address 10.0.23.2 255.255.255.252']},
+ {id:'t4',k:'Troubleshooting',lv:'Medium',t:'LAN down after re-cabling',dev:'R1',
+  b:'The field team re-cabled R1 last night. Now the whole 192.168.1.0/24 LAN is down.',
+  build(){LABS.A();const R1=nb('R1');delLink(linkBt('R1','SW1'));mkLink(R1,'G0/3',nb('SW1'),'G0/1');return R1},
+  o:[['PC1 reaches SRV1',()=>reach('PC1','172.16.0.10')],['PC2 reaches SRV1',()=>reach('PC2','172.16.0.10')]],
+  h:['On R1: show ip interface brief. Which port is up and which has the IP?','show cdp neighbors (or display lldp neighbor brief) shows where SW1 is plugged in.','Fix the cable: delete the link, then Link R1 G0/2 to SW1. Or move the IP to G0/3.']},
+ {id:'t5',k:'Troubleshooting',lv:'Medium',t:'PC2 fails, PC1 works',dev:'PC2',
+  b:'PC2 cannot reach the server, while PC1 on the same switch works. Nobody changed the router.',
+  build(){LABS.A();ip(nb('PC2'),'eth0','192.168.1.10',24);return nb('PC2')},
+  o:[['No duplicate IP addresses',()=>{const a=S.nodes.flatMap(n=>n.ifaces.filter(f=>f.ip).map(f=>f.ip));return new Set(a).size===a.length}],['PC1 reaches SRV1',()=>reach('PC1','172.16.0.10')],['PC2 reaches SRV1',()=>reach('PC2','172.16.0.10')]],
+  h:['ipconfig on both PCs.','Look at show arp on R1: which MAC answers for 192.168.1.10?','Give PC2 its own address, e.g. ip 192.168.1.11/24 192.168.1.1']},
+ {id:'t6',k:'Troubleshooting',lv:'Basic',t:'One-way static routing',dev:'PC1',
+  b:'PC1 cannot ping PC2. R1 has its static route. Find the gap.',
+  build(){return LABS.B()},
+  o:[['PC1 reaches PC2',()=>reach('PC1','192.168.20.10')]],
+  h:['Ping shows "reply no route at R2". The echo arrives, the reply cannot come back.','R2: ip route 192.168.10.0 255.255.255.0 10.1.1.1']},
+ {id:'t7',k:'Troubleshooting',lv:'Advanced',t:'Traffic on the slow path',dev:'R1',
+  b:'Design: PC1 → SRV1 must use the 10GE path R1–R2–R3 in both directions. Traffic is on the 1GE path through R4. Reference bandwidth is 10000 on all routers, as designed.',
+  build(){const p=LABS.C(true);routers().forEach(n=>n.refbw=10000);IF(nb('R1'),'Te0/0').cost=200;return nb('R1')},
+  o:[['PC1 → SRV1 goes through R2',()=>via('PC1','172.16.0.10','R2')],['SRV1 → PC1 goes through R2',()=>via('SRV1','192.168.1.10','R2')],['No hand-set OSPF costs',()=>routers().every(n=>n.ifaces.every(f=>f.cost==null))]],
+  h:['tracert 172.16.0.10 from PC1, then show ip ospf interface on R1.','A * after a cost means someone set it by hand.','R1: int te0/0 → no ip ospf cost']},
+ {id:'t8',k:'Troubleshooting',lv:'Medium',t:'Packet loss complaint',dev:'PC1',
+  b:'Users say PC1 → SRV1 drops about 40% of pings. The fiber on one link is damaged and repair is days away. Restore clean service now using the redundant path.',
+  build(){const p=LABS.A();linkBt('R1','R3').loss=40;return p},
+  o:[['PC1 → SRV1 path has no lossy link',()=>{const h=path('PC1','172.16.0.10');return!!h&&h.every(x=>!L(x.link).loss)}],['PC1 reaches SRV1',()=>reach('PC1','172.16.0.10')]],
+  h:['Ping a few times and tracert to see which path is used. Tap links to see loss.','Steer traffic away: shut R1 G0/1 (or R3 G0/1), or raise its OSPF cost.']}];
+let TS={done:[],active:null,res:null,hints:0};
+try{Object.assign(TS,JSON.parse(localStorage.getItem(TKEY)||'{}'))}catch(e){}
+const saveT=()=>{try{localStorage.setItem(TKEY,JSON.stringify({done:TS.done,active:TS.active,hints:TS.hints}))}catch(e){}};
+function setActive(id){TS.active=id;TS.res=null;TS.hints=0;saveT()}
+function startTask(id){const t=TASKS.find(x=>x.id===id);snap();blank();const d=t.build();setActive(id);con.dev=(byName(t.dev)||d).id;refresh();fit();
+ $('#cout').textContent='';out(`Task: ${t.t}`,'ok');out(t.b);out(`You are on ${N(con.dev).name}. Type ? for commands.`,'mut');tab('task')}
+function checkTask(){const t=TASKS.find(x=>x.id===TS.active);if(!t)return;TS.res=t.o.map(([,f])=>{try{return!!f()}catch(e){return false}});
+ if(TS.res.every(Boolean)&&!TS.done.includes(t.id))TS.done.push(t.id);saveT();drawTasks()}
+function drawTasks(){const P=$('#p-task'),t=TASKS.find(x=>x.id===TS.active);let h='';
+ if(t){const r=TS.res,ok=r?r.filter(Boolean).length:0;
+  h+=`<div class="act"><span class="kind">${t.k} · ${t.lv}</span><h2>${esc(t.t)}</h2><p class="mut">${esc(t.b)}</p>
+   <ul class="obj">${t.o.map(([l],i)=>`<li><span class="${r?(r[i]?'ok':'bad'):'mut'}">${r?(r[i]?'✓':'✗'):'○'}</span><span>${esc(l)}</span></li>`).join('')}</ul>
+   ${r?`<p class="${ok===r.length?'ok':'warn'}"><b>${ok}/${r.length} checks passed.</b>${ok===r.length?' Task complete.':' Keep going.'}</p>`:''}
+   ${t.h.slice(0,TS.hints).map(x=>`<div class="hintbox">${esc(x)}</div>`).join('')}
+   <div class="row"><button class="pri" data-tc="check">Check my work</button><button data-tc="hint"${TS.hints>=t.h.length?' disabled':''}>Hint (${TS.hints}/${t.h.length})</button></div>
+   <div class="row"><button data-tc="cli">Open CLI</button><button data-tc="restart">Restart</button><button data-tc="quit">Leave task</button></div></div>`}
+ ['Commissioning','Troubleshooting'].forEach(k=>{h+=`<h3>${k}</h3><p class="mut">${k==='Commissioning'?'Bring new equipment into service and pass the acceptance checks.':'Each topology has a hidden fault. Find it with show/display commands, ping and tracert, then fix it.'}</p><div class="samp">`+
+  TASKS.filter(x=>x.k===k).map(x=>`<button class="tk" data-task="${x.id}"><b>${esc(x.t)}</b><span>${x.lv}</span><i>${TS.done.includes(x.id)?'✓ done':x.id===TS.active?'active':''}</i></button>`).join('')+'</div>'});
+ h+=`<p class="mut">${TS.done.length}/${TASKS.length} tasks complete. Progress is kept in this browser.</p>`;P.innerHTML=h}
+$('#p-task').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.task)return startTask(b.dataset.task);const a=b.dataset.tc,t=TASKS.find(x=>x.id===TS.active);
+ if(a==='check')checkTask();if(a==='hint'&&t){TS.hints=Math.min(t.h.length,TS.hints+1);saveT();drawTasks()}
+ if(a==='cli'){tab('con');$('#cin').focus()}if(a==='restart'&&t)startTask(t.id);if(a==='quit'){setActive(null);drawTasks()}});
+
+/* ---------- download / upload ---------- */
+let DL=null;(async()=>{try{if(typeof window.claude?.use==='function')DL=await window.claude.use('downloads')}catch(e){}})();
+const expObj=()=>({app:'IP Network Lab',version:2,nodes:S.nodes.map(({arp,mact,...n})=>n),links:S.links});
+async function download(){const data=JSON.stringify(expObj(),null,1);
+ if(!DL&&typeof window.claude?.use!=='function'){const u=URL.createObjectURL(new Blob([data],{type:'application/json'})),el=document.createElement('a');el.href=u;el.download='network-lab-topology.json';document.body.append(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);return hint('Topology downloaded',1)}
+ if(!DL){$('#json').value=data;tab('lab');$('#labmsg').textContent='Downloads are not available in this view. The topology is in the box: use Copy.';return}
+ try{await DL.save({filename:'network-lab-topology.json',data});hint('Topology downloaded',1)}
+ catch(e){if(e&&e.code==='declined')return hint('Download cancelled',1);if(e&&e.code==='rate_limited')return hint('Please wait a moment and try again',1);
+  $('#json').value=data;tab('lab');$('#labmsg').textContent='Download did not work here. The topology is in the box: use Copy.'}}
+function loadText(txt){try{const o=JSON.parse(txt);if(!Array.isArray(o.nodes)||!Array.isArray(o.links))throw 0;
+  o.nodes.forEach(n=>{if(!T[n.type]||!Array.isArray(n.ifaces)||typeof n.id!=='string')throw 0;n.name=String(n.name).slice(0,20);n.x=+n.x||100;n.y=+n.y||100});
+  o.links.forEach(l=>{if(!o.nodes.some(n=>n.id===l.a)||!o.nodes.some(n=>n.id===l.b))throw 0});
+  snap();S=migrate({nodes:o.nodes,links:o.links,seq:1});sel=null;con={dev:null,st:{}};setActive(null);refresh();fit();return true}catch(e){return false}}
+$('#dl').onclick=download;$('#dl2').onclick=download;
+$('#ul').onclick=$('#ul2').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const ok=loadText(await f.text());hint(ok?`Loaded ${f.name}`:'That file is not an IP Network Lab topology',1);$('#labmsg').textContent=ok?`Loaded ${f.name}.`:'That file is not a valid topology.'};
+$('#exp').onclick=()=>{$('#json').value=JSON.stringify(expObj(),null,1)};
+$('#cpy').onclick=async()=>{if(!$('#json').value)$('#exp').onclick();try{await navigator.clipboard.writeText($('#json').value);$('#labmsg').textContent='Copied.'}catch(e){$('#json').select();$('#labmsg').textContent='Copy blocked. The text is selected, copy it by hand.'}};
+$('#imp').onclick=()=>{$('#labmsg').textContent=loadText($('#json').value)?'Topology loaded.':'That text is not a valid topology. Use Show current to see the format.'};
+$('#clear').onclick=()=>{snap();blank();setActive(null);refresh();$('#labmsg').textContent='Canvas cleared. Undo brings it back.'};
+
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{const el=$('#'+b.dataset.copy),t=el.textContent;
+ try{await navigator.clipboard.writeText(t);b.textContent='Copied';b.classList.add('done')}catch(e){const r=document.createRange();r.selectNodeContents(el);const sl=getSelection();sl.removeAllRanges();sl.addRange(r);b.textContent='Selected'}
+ setTimeout(()=>{b.textContent='Copy';b.classList.remove('done')},1800)});
+/* ---------- start ---------- */
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.nodes))S=migrate(s)}catch(e){}
+if(!S.nodes.length){const p=LABS.A();con.dev=p.id}
+hint();render();panel();fillDev();fit();out('IP Network Lab CLI. Pick a device above. Type ? for commands, Tab to complete.','mut');
+}
+</script>
+</body></html>
